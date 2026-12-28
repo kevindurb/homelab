@@ -98,9 +98,10 @@ Everything is applied by GitHub Actions; nothing is edited on the hosts.
 - Scope discipline: **CI applies configuration to existing machines only.**
   Creating/destroying PVE guests is a manual `workflow_dispatch` or local
   run — never automatic on merge.
-- Merge policy: PRs require the policy-test + lint + check jobs to pass
-  (branch protection on `main`). Solo repo: enforcement is self-discipline plus
-  CI red/green, but the checks must pass to merge regardless.
+- Merge policy: PRs run policy-test + lint + check; on this (free, private)
+  repo there is **no enforced branch protection** (requires Pro), so the gate
+  is self-discipline plus a red CI — never merge with red checks. (If the repo
+  ever moves to a Team/Pro org, require the checks for real.)
 - `ansible-playbook --check` is advisory, not a gate: some tasks can't check;
   failures there block-only if they actually fail, not on spurious "changed".
 - The tailnet policy is **only** edited in git after migration (console edits
