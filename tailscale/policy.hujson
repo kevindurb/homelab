@@ -1,0 +1,325 @@
+// vim: set ft=hjson:
+
+{
+	"groups": {
+		"group:admins":       ["kevindurb@github"],
+		"group:app-users":    ["kevindurb@github"],
+		"group:media-users":  ["kevindurb@github"],
+		"group:home-users":   ["kevindurb@github"],
+		"group:game-players": ["kevindurb@github"],
+		"group:travel-users": ["kevindurb@github"],
+		"group:ai-users":     ["kevindurb@github"],
+		"group:ai-admins":    ["kevindurb@github"],
+		"group:dev-users":    ["kevindurb@github"],
+	},
+
+	"hosts": {},
+
+	"tagOwners": {
+		"tag:ci":              ["group:admins"],
+		"tag:work":            ["group:admins"],
+		"tag:personal":        ["group:admins"],
+		"tag:k8s-node":        ["group:admins"],
+		"tag:golink":          ["group:admins"],
+		"tag:router":          ["group:admins"],
+		"tag:travel-router":   ["group:admins"],
+		"tag:travel-lab":      ["group:admins"],
+		"tag:border0-managed": ["group:admins"],
+		"tag:idp":             ["group:admins", "tag:k8s-operator"],
+		"tag:k8s-operator":    ["group:admins"],
+		"tag:k8s":             ["tag:k8s-operator"],
+		"tag:k8s-oidc":        ["group:admins", "tag:k8s-operator"],
+		"tag:k8s-ai":          ["group:admins", "tag:k8s-operator"],
+		"tag:apps":            ["group:admins", "tag:k8s-operator"],
+		"tag:media":           ["group:admins", "tag:k8s-operator"],
+		"tag:home":            ["group:admins", "tag:k8s-operator"],
+		"tag:bridges":         ["group:admins", "tag:k8s-operator"],
+		"tag:infra":           ["group:admins", "tag:k8s-operator"],
+		"tag:monitoring":      ["group:admins", "tag:k8s-operator"],
+		"tag:games":           ["group:admins", "tag:k8s-operator"],
+		"tag:funnel":          ["group:admins", "tag:k8s-operator"],
+		"tag:ai":              ["group:admins"],
+		"tag:htpc":            ["group:admins"],
+		"tag:pr-agent":        ["group:admins"],
+		"tag:qbittorrent":     ["group:admins", "tag:k8s-operator"],
+	},
+
+	"nodeAttrs": [
+		{
+			"target": ["tag:funnel"],
+			"attr":   ["funnel"],
+		},
+		{
+			"target": ["group:admins"],
+			"attr":   ["drive:share", "drive:access", "mullvad"],
+		},
+		// the qBittorrent sidecar egresses torrent traffic exclusively through a Mullvad
+		// exit node; it is the only tagged device allowed to use one
+		{
+			"target": ["tag:qbittorrent"],
+			"attr":   ["mullvad"],
+		},
+		{
+			"target": ["tag:travel-lab"],
+			"attr":   ["drive:share"],
+		},
+		{
+			"target": ["*"],
+			"attr":   ["cache-network-maps"],
+		},
+		// Aperture resolves group: grant sources from this device's view of the tailnet
+		{
+			"target": ["tag:ai"],
+			"app":    {"tailscale.com/visible-groups": [{"groups": ["*"]}]},
+		},
+	],
+
+	"ssh": [
+		{
+			"action": "accept",
+			"src":    ["group:admins"],
+			"dst":    ["tag:k8s-node"],
+			"users":  ["autogroup:nonroot"],
+		},
+		{
+			"action": "accept",
+			"src":    ["group:admins"],
+			"dst":    ["tag:router", "tag:travel-router", "tag:travel-lab"],
+			"users":  ["root", "autogroup:nonroot"],
+		},
+		{
+			"action": "accept",
+			"src":    ["group:admins"],
+			"dst":    ["tag:ci"],
+			"users":  ["autogroup:nonroot"],
+		},
+		{
+			"action": "accept",
+			"src":    ["autogroup:members"],
+			"dst":    ["autogroup:self"],
+			"users":  ["root", "autogroup:nonroot"],
+		},
+		{
+			"src":    ["autogroup:admin"],
+			"dst":    ["autogroup:tagged"],
+			"users":  ["autogroup:nonroot"],
+			"action": "accept",
+		},
+	],
+
+	"grants": [
+		{
+			"src": ["group:admins"],
+			"dst": ["*"],
+			"ip":  ["*"],
+		},
+		{
+			"src": [
+				"group:app-users",
+				"tag:router",
+				"tag:travel-router",
+				"tag:htpc",
+			],
+
+			"dst": ["tag:apps"],
+			"ip":  ["tcp:443"],
+		},
+		{
+			"src": [
+				"group:media-users",
+				"tag:router",
+				"tag:travel-router",
+				"tag:htpc",
+			],
+
+			"dst": ["tag:media"],
+			"ip":  ["tcp:443"],
+		},
+		{
+			"src": [
+				"group:home-users",
+				"tag:router",
+				"tag:travel-router",
+				"tag:htpc",
+			],
+
+			"dst": ["tag:home"],
+			"ip":  ["tcp:443"],
+		},
+		{
+			"src": ["tag:travel-lab"],
+			"dst": ["tag:travel-lab"],
+			"ip":  ["tcp:443"],
+		},
+		{
+			"src": ["group:travel-users", "tag:travel-router"],
+			"dst": ["tag:travel-lab", "svc:travel-jellyfin"],
+			"ip":  ["tcp:443"],
+		},
+		{
+			"src": ["tag:k8s-oidc"],
+			"dst": ["tag:idp"],
+			"ip":  ["tcp:443"],
+		},
+		{
+			"src": ["tag:k8s-ai"],
+			"dst": ["tag:ai"],
+			"ip":  ["tcp:443"],
+
+			"app": {
+				"tailscale.com/cap/aperture": [
+					{
+						"role":          "user",
+						"enable_portal": false,
+					},
+					{"models": "**"},
+					{"connectors": ["**"]},
+				],
+			},
+		},
+		{
+			"src": ["tag:ci"],
+			"dst": ["svc:argocd"],
+			"ip":  ["tcp:443"],
+		},
+		{
+			"src": ["tag:ci"],
+			"dst": ["svc:forgejo"],
+			"ip":  ["tcp:443"],
+		},
+		{
+			"src": ["tag:ci"],
+			"dst": ["tag:ai"],
+			"ip":  ["tcp:443"],
+
+			"app": {
+				"tailscale.com/cap/aperture": [
+					{
+						"role":          "user",
+						"enable_portal": false,
+					},
+					{
+						"models": "*/inkling-2-small",
+						"quotas": [{"bucket": "ci-agents"}],
+					},
+				],
+			},
+		},
+		{
+			"src": ["group:ai-users"],
+			"dst": ["tag:ai"],
+			"ip":  ["tcp:443"],
+			"app": {"tailscale.com/cap/aperture": [{"role": "user"}, {"models": "**"}]},
+		},
+		{
+			"src": ["group:ai-admins"],
+			"dst": ["tag:ai"],
+			"ip":  ["tcp:443"],
+			"app": {
+				"tailscale.com/cap/aperture": [{"role": "admin"}, {"connectors": ["**"]}],
+			},
+		},
+		{
+			"src": ["tag:pr-agent"],
+			"dst": ["tag:ai"],
+			"ip":  ["tcp:443"],
+
+			"app": {
+				"tailscale.com/cap/aperture": [
+					{
+						"role":          "user",
+						"enable_portal": false,
+					},
+					{
+						"models": "*/inkling-2-small",
+						"quotas": [{"bucket": "pr-agent-daily"}],
+					},
+				],
+			},
+		},
+		{
+			"src": [
+				"group:app-users",
+				"group:media-users",
+				"group:home-users",
+				"tag:router",
+				"tag:travel-router",
+				"tag:htpc",
+			],
+
+			"dst": ["tag:idp"],
+			"ip":  ["tcp:443"],
+		},
+		{
+			"src": ["group:admins"],
+			"dst": ["autogroup:self"],
+
+			"app": {
+				"tailscale.com/cap/drive": [
+					{
+						"shares": ["*"],
+						"access": "rw",
+					},
+				],
+			},
+		},
+		{
+			"src": ["group:admins"],
+			"dst": ["tag:travel-lab"],
+
+			"app": {
+				"tailscale.com/cap/drive": [
+					{
+						"shares": ["storage"],
+						"access": "rw",
+					},
+				],
+			},
+		},
+		{
+			"src": ["group:admins"],
+			"dst": ["tag:border0-managed"],
+			"ip":  ["*"],
+
+			"app": {
+				"tailscale.com/cap/pam": [
+					{
+						"version": "v1",
+
+						"permissions": {
+							"ssh": {
+								"shell": {},
+								"exec":  {},
+								"sftp":  {},
+							},
+
+							"database":   {},
+							"http":       {},
+							"rdp":        {},
+							"vnc":        {},
+							"tcp":        {},
+							"kubernetes": {},
+							"aws_s3":     {},
+						},
+					},
+				],
+			},
+		},
+	],
+
+	"autoApprovers": {
+		"services": {
+			"tag:apps":            ["tag:k8s"],
+			"tag:media":           ["tag:k8s"],
+			"tag:home":            ["tag:k8s"],
+			"tag:bridges":         ["tag:k8s"],
+			"tag:infra":           ["tag:k8s"],
+			"tag:monitoring":      ["tag:k8s"],
+			"tag:games":           ["tag:k8s"],
+			"tag:funnel":          ["tag:k8s"],
+			"tag:idp":             ["tag:k8s"],
+			"tag:travel-lab":      ["tag:travel-lab"],
+			"tag:border0-managed": ["tag:border0-managed"],
+		},
+	},
+}
