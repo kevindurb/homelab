@@ -1,0 +1,31 @@
+---
+# Homelab inventory.
+#
+# Stage 0: NOTHING here is contacted. Hosts are enumerated now so Stage 1+
+# does not reshuffle files, but every entry is unapplied until its stage.
+# Facts below (IPs, users) come from planning notes, NOT from a live host;
+# Stage 1 must re-verify every fact before first apply (see MIGRATION.md).
+#
+# ansible_user: intentionally unset. The login user is decided per host in
+# the stage that first contacts it, not assumed here.
+
+all:
+  children:
+    pve_nodes:
+      hosts:
+        drone-01:
+          ansible_host: 192.168.42.21
+          # LIVE FROM: Phase 2 (PVE install). Not contacted before then.
+        drone-02:
+          ansible_host: 192.168.42.22
+          # LIVE FROM: Phase 2 (PVE install). Not contacted before then.
+        drone-03:
+          ansible_host: 192.168.42.23
+          # LIVE FROM: Phase 2 (PVE install). Not contacted before then.
+    nas:
+      hosts:
+        drone-04:
+          ansible_host: 192.168.42.24
+          # LIVE FROM: Stage 1 (first contact). Not contacted before then.
+          # IP inferred from the 192.168.42.21-24 range in MIGRATION.md;
+          # verify in Stage 1 before first apply.
