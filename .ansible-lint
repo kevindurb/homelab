@@ -1,0 +1,5 @@
+# ansible-lint configuration. Stage 0: syntax/style only, no host access.
+profile: basic
+exclude_paths:
+  - .git/
+  - .opencode/

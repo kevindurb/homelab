@@ -1,0 +1,22 @@
+---
+extends: default
+
+# Encrypted vault files are not YAML
+ignore: |
+  group_vars/all/vault.yml
+
+rules:
+  line-length:
+    max: 120
+  truthy:
+    # GitHub Actions uses bare `on:`/`off:` keys
+    check-keys: false
+  comments:
+    min-spaces-from-content: 1
+  # ansible-lint compatibility requirements
+  comments-indentation: false
+  braces:
+    max-spaces-inside: 1
+  octal-values:
+    forbid-implicit-octal: true
+    forbid-explicit-octal: true

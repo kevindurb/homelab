@@ -1,0 +1,6 @@
+---
+# Baseline for every host. Stage 0: intentionally a no-op.
+# Real baseline tasks land in the stage that first contacts each host class.
+- name: Common baseline placeholder
+  ansible.builtin.debug:
+    msg: "common: no tasks yet (Stage 0 — no host is contacted)"

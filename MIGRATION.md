@@ -7,6 +7,22 @@ as the NAS. The old k8s repo is archived; this repo is the successor.
 
 Status per phase is tracked in §7.
 
+## Stage model — read this first
+
+**Stage 0 contacts no host. Not SSH, not API, not read-only, not "just this
+once". If it opens a connection to any machine, it is not Stage 0.**
+
+1. **Stage 0 — `stage-0-bootstrap`**: repo, CI, docs, vault wiring. Hermetic:
+   everything is verified by lint and syntax checks only.
+2. **Stage 1 — `stage-1-drone04`**: first contact, drone-04 only, additive
+   changes only (ACL, `apply.yml`/`drift.yml`, datasets, nfs export, rehearsal).
+3. **Phases 1–4** (§4): freeze & dump → build the PVE cluster → guests →
+   soak & clean up. Downtime starts at Phase 1.
+
+The full plan is §4; the stage rule above is the one invariant everything
+else hangs off.
+
+
 ## 1. Target architecture
 
 ```
@@ -120,9 +136,9 @@ read-only ones.
 - [x] Import live tailnet policy → `tailscale/policy.hujson` (2026-12-28)
 - [x] Create Tailscale federated identity (policy_file scope) + GitHub
       `TS_OAUTH_ID` / `TS_AUDIENCE` / `TS_TAILNET` secrets; policy apply via CI
-- [ ] Ansible skeleton: inventory, `ansible.cfg`, `roles/common`; lint CI only
-- [ ] `ANSIBLE_VAULT_PASSWORD` secret + placeholder vault file
-- [ ] MIGRATION.md + README document the stage boundary
+- [x] Ansible skeleton: inventory, `ansible.cfg`, `roles/common`; lint CI only
+- [x] `ANSIBLE_VAULT_PASSWORD` secret + placeholder vault file
+- [x] MIGRATION.md + README document the stage boundary
 
 ### Stage 1 — `stage-1-drone04` (first contact, drone-04 only, additive only)
 
@@ -221,7 +237,7 @@ succeeds.
 
 ## 7. Status
 
-- Stage 0 (`stage-0-bootstrap` change): proposed, not started
+- Stage 0 (`stage-0-bootstrap` change): implemented, in review (repo + lint CI only; vault secret pending)
 - Everything else: not started
 
 

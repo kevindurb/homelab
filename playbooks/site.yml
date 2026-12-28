@@ -1,0 +1,5 @@
+---
+- name: Homelab baseline
+  hosts: all
+  roles:
+    - common
