@@ -1,0 +1,43 @@
+schema: spec-driven
+
+# Project context (shown to the AI when creating artifacts)
+context: |
+  Repo: Kevin's homelab infrastructure-as-code. Replaces a Kubernetes
+  cluster (old repo: kevindurb/k8s, now archived) with a Proxmox VE cluster
+  on three HP EliteDesk 705 G4 minis, plus drone-04 (Fedora CoreOS, bare
+  metal) as NAS (ZFS `rust` pool, NFS `/media`, sanoid).
+
+  See MIGRATION.md for the authoritative plan: architecture, guest layout
+  (svc-core, svc-apps, svc-monitoring, haos, media, immich, svc-arr, omada),
+  cutover phases, backup design (vzdump -> drone-04 NFS; pre-migration
+  zfs-send dump in rust/pre-pve), and rollback.
+
+  Tech stack: Proxmox VE (ZFS, no shared storage, NO HA - manual restore),
+  LXC containers and one HAOS VM, Podman quadlets inside guests, Ansible for
+  configuration management, GitHub Actions for CI (OIDC federation to
+  Tailscale; policy apply via tailscale/gitops-acl-action).
+
+  GitOps rules (see MIGRATION.md §3):
+  - Everything changes through git + PRs; nothing on the hosts by hand.
+  - CI applies config to existing machines only; guest create/destroy is
+    manual or workflow_dispatch, never automatic.
+  - tailscale/policy.hujson is the tailnet source of truth; CI applies it.
+    Console edits are overwritten by the next merge. Do not edit the console.
+  - Drift is detected weekly (--check --diff) and filed as an issue.
+
+  Layout: drone-01 = svc-core + svc-apps + svc-monitoring (LXC);
+  drone-02 = haos (VM, Zigbee USB passthrough) + media (jellyfin LXC) +
+  omada; drone-03 = immich + svc-arr; drone-04 = storage only.
+  Hostnames and IPs stay as-is (192.168.42.21-24).
+
+  Conventions:
+  - One guest per concern; config via Ansible roles in this repo.
+  - Secrets in ansible-vault (or bws at apply time - decision pending);
+    never commit plaintext secrets.
+  - OpenSpec changes = migration phases and subsequent infra work; each
+    phase should be independently verifiable before moving on.
+
+# Per-artifact rules (optional)
+# rules:
+#   proposal:
+#     - Keep proposals under 500 words

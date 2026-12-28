@@ -11,3 +11,6 @@ collections/
 # Editors
 .idea/
 .vscode/
+
+# OpenSpec local state
+.openspec/
