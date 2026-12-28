@@ -1,0 +1,13 @@
+# Scan your local toolchain
+.DS_Store
+
+# Ansible
+*.retry
+.vault_pass
+.vault-password
+.ansible/
+collections/
+
+# Editors
+.idea/
+.vscode/

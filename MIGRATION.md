@@ -1,0 +1,207 @@
+# Migrating from k3s to Proxmox VE
+
+Replaces the current Kubernetes cluster (3x EliteDesk minis as workers, 3x
+Mac minis as control plane, drone-04 as storage/NFS) with three Proxmox VE
+nodes on the minis, running everything else as LXC/VM guests. drone-04 stays
+as the NAS. The old k8s repo is archived; this repo is the successor.
+
+Status per phase is tracked in §7.
+
+## 1. Target architecture
+
+```
+drone-01 (PVE node, 192.168.42.21)      drone-02 (PVE node, 192.168.42.22)
+├── svc-core        LXC                  ├── haos        VM (HAOS qcow2)
+│    pocket-id (OIDC), smtp-relay        │    Zigbee dongle USB passthrough
+├── svc-apps        LXC                  │    HA add-ons: mosquitto,
+│    homer, golink, linkding, miniflux, │    zigbee2mqtt, tailscale
+│    mealie, calibre(-web), kiwix,      └── media       LXC
+│    dufs, syncthing, romm, scrypted         jellyfin (VAAPI, /dev/dri)
+├── svc-monitoring  LXC                    │    navidrome
+│    prometheus, grafana,                  │    audiobookshelf
+│    alertmanager, gatus                   ├── omada (LXC, 1 vCPU, static LAN IP)
+
+drone-03 (PVE node, 192.168.42.23)
+├── immich          LXC   (postgres + redis + machine-learning)
+└── svc-arr         LXC   (sonarr, radarr, prowlarr, bazarr,
+                           qbittorrent, seerr)
+
+drone-04 (unchanged role): Fedora CoreOS, bare metal
+  rust pool, /media NFS export, sanoid, makemkv + handbrake-transcode
+  quadlets + systemd timers, nut + nut_exporter (UPS USB),
+  rust/backups/pve (vzdump target, NFS-exported),
+  rust/pre-pve      (one-shot pre-migration cutover dump)
+```
+
+Notes:
+
+- **No HA, by design.** No shared storage, no fencing, no pvesr. A lost node
+  is restored from the last vzdump; a whole-cluster loss restores from
+  `rust/pre-pve` until that's deleted post-soak, then from vzdump archives.
+- **No Kubernetes anywhere.** All guests get systemd + quadlets; config comes
+  from this repo via Ansible.
+- **Guest type:** LXC except `haos` (VM, HAOS appliance). HAOS is the only
+  thing that must be a VM (USB passthrough of the Zigbee stick; HA add-ons).
+- **Jellyfin** keeps hardware transcode via `/dev/dri` bind-mounted into the
+  media LXC (same Vega 11 as today, no passthrough gymnastics).
+- **Monitoring** replaces the old kube-prometheus stack: node_exporter on all
+  four machines, scraped by in-guest prometheus; alertmanager → smtp-relay
+  (svc-core) → email. healthchecks.io (hosted) is reached directly from each
+  guest/host via a systemd timer ping; the self-hosted healthchecks instance
+  is gone.
+- **UPS**: nut runs on drone-04 (UPS USB moves there), exposing nut
+  metrics to prometheus via nut_exporter.
+
+## 2. Storage and backups
+
+- PVE install uses whole-disk ZFS (single disk per node). ZFS ARC capped at
+  ~4 GiB (`/etc/modprobe.d/zfs.conf`); KSM disabled (`ksmtuned` off).
+- Per-guest disks: `local-zfs` zvols; media files live on drone-04's rust pool
+  (`/media`, NFS) and are *not* copied — paths stay identical.
+- **Pre-migration dump (one-shot):** quiesce apps → `zfs snapshot -r
+  k8s/volumes` on each mini → `zfs send | ssh drone-04 zfs recv rust/pre-pve/<node>/...`
+  → verify by mounting a snapshot clone read-only on drone-04 and spot-checking
+  per-app data (a table here, config files there; count files per PVC namespace).
+  This is the point-of-no-return gate: nothing gets wiped before this verifies.
+- **Steady state:** nightly vzdump over NFS to `rust/backups/pve`
+  (`--mode snapshot`; stop-mode fallback for HAOS if guest-agent misbehaves).
+  Retention: daily×7, weekly×4, monthly×3. Alert on backup failure.
+- **Immich**: vzdump of the LXC is crash-consistent (WAL replay covers it);
+  add a `pg_dump` sidecar into rust for a logical second copy. Immich's media
+  library (`/media/immich`, ~318 GiB) is *not* backed up anywhere today and
+  doesn't change.
+- **Off-site (future):** Proxmox Backup Server at a friend's house. Not
+  scheduled yet. vzdump-to-rust is the only backup until then; rust is a
+  single point of failure for everything.
+- After a 4-week soak with no restores needed, `rust/pre-pve` is destroyed.
+
+## 3. GitOps / CI design
+
+Everything is applied by GitHub Actions; nothing is edited on the hosts.
+
+```
+.github/workflows/
+  policy.yml   PR: gitops-acl-action `test`   ; push to main: `apply`
+  lint.yml     ansible-lint + yamllint + ansible-playbook --syntax-check
+  apply.yml    PR: tailscale join → `ansible-playbook --check --diff`
+               push to main: tailscale join → full apply (concurrency-limited)
+  drift.yml    weekly `--check --diff`; opens/updates an issue on any drift
+```
+
+- Runner: GitHub-hosted, joins the tailnet as an ephemeral node via
+  `tailscale/github-action` (OIDC federation, `tag:gha`). No static keys or
+  SSH private keys in GitHub. SSH access to hosts is Tailscale SSH, ACLed to
+  `tag:gha` → PVE hosts + guests on tcp/22 only.
+- Secrets: `ANSIBLE_VAULT_PASSWORD` is the only GitHub secret. App secrets
+  live in ansible-vault in this repo (option to switch to bws-at-apply-time
+  later).
+- Scope discipline: **CI applies configuration to existing machines only.**
+  Creating/destroying PVE guests is a manual `workflow_dispatch` or local
+  run — never automatic on merge.
+- Merge policy: PRs require the policy-test + lint + check jobs to pass
+  (branch protection on `main`). Solo repo: enforcement is self-discipline plus
+  CI red/green, but the checks must pass to merge regardless.
+- `ansible-playbook --check` is advisory, not a gate: some tasks can't check;
+  failures there block-only if they actually fail, not on spurious "changed".
+- The tailnet policy is **only** edited in git after migration (console edits
+  are overwritten by the next apply). The 2026-12-28 manual console edits must
+  be folded into the imported `tailscale/policy.hujson` before first apply.
+
+## 4. Migration phases
+
+### Phase 0 — scaffold (no downtime)
+- [x] `kevindurb/homelab` created (this repo)
+- [ ] Import live tailnet policy → `tailscale/policy.hujson` (from admin
+      console Access Controls page; includes the 2026-12-28 manual edits)
+- [ ] Create Tailscale federated identity (policy_file scope) + GitHub
+      `TS_OAUTH_ID` / `TS_AUDIENCE` / `TS_TAILNET` secrets
+- [ ] Ansible skeleton: inventory (drone-01..03, drone-04), `ansible.cfg`,
+      `roles/common` (users, ssh, tailscale, nftables?), lint clean
+- [ ] New ACLs: `tag:gha` (ephemeral CI), tags for `pve` hosts and guests,
+      `tag:gha` → hosts tcp/22; HAProxy/serve rules per guest as needed
+- [ ] drone-04: add datasets `rust/backups/pve`, `rust/pre-pve`; NFS export
+      `rust/backups/pve` to the three minis; move UPS USB here; install
+      nut + nut_exporter
+- [ ] Verify zsend/zrecv path on a throwaway dataset
+
+### Phase 1 — freeze & dump (downtime begins)
+- [ ] Scale all k8s apps to zero; confirm no writes
+- [ ] Per mini: `zfs snapshot -r k8s/volumes`; `zfs send` each stream to
+      `rust/pre-pve/<node>/`
+- [ ] Verify: mount snapshot clones read-only on drone-04; spot-check every
+      former PVC namespace (postgres tables, config files, file counts)
+- [ ] Save list of what was running (argocd app list) for cross-check later
+
+### Phase 2 — build the cluster (downtime continues)
+- [ ] Wipe drone-01/02/03; install PVE (whole-disk ZFS); keep hostnames
+      and the 192.168.42.21–23 IPs; Secure Boot stays off
+- [ ] `modprobe.d` ARC cap; disable KSM; create `local-zfs` conventions
+- [ ] `pvecm create/add` → 3-node quorum; no shared storage; no HA
+- [ ] On drone-04: wire vzdump NFS target on PVE (datacenter storage),
+      nightly job, retention above; failure → email via smtp-relay (once
+      svc-core exists, wire real alerting)
+- [ ] Export/record: rust NFS mount for `/media` ready for guests
+
+### Phase 3 — guests (restore order)
+Each guest: create LXC/VM → base OS → tailscale (tag) → tailscale serve
+route(s) → packages → quadlets/config from this repo → restore data.
+
+1. `svc-core` (pocket-id, smtp-relay) — everything else OIDC-logs-in later
+2. `svc-monitoring` (prometheus, grafana, alertmanager, gatus)
+3. `haos` (HAOS image, dongle passthrough, addons: mosquitto, zigbee2mqtt,
+   tailscale)
+4. `media` (jellyfin + `/dev/dri`, navidrome, audiobookshelf)
+5. `svc-arr` (sonarr, radarr, prowlarr, bazarr, qbittorrent, seerr)
+6. `immich` (postgres restore from dump or SQL dump; media path
+   `/media/immich` unchanged)
+7. `svc-apps` (homer, golink, linkding, miniflux, mealie, calibre(-web),
+   kiwix, dufs, syncthing, romm, scrypted)
+8. `omada` (TP-Link controller; fixed LAN IP; adoption target for APs)
+9. `drone-04` quadlets: makemkv, transcode timers
+
+Validation per guest: service responds on its tailnet name, auth works via
+pocket-id, logs clean, metrics present in grafana, vzdump of the guest
+succeeds.
+
+### Phase 4 — soak & clean up
+- [ ] 1–2 week soak; keep `rust/pre-pve`
+- [ ] Repoint anything still referencing old names (DNS is already
+      tailnet-based; ACLs carry over with new tags)
+- [ ] Wipe `rust/pre-pve` after soak
+- [ ] Remove k3s remnants from drone-04 (agent, configs, `/var/lib/rancher`);
+      keep NAS/NFS/sanoid untouched
+- [ ] Unimatrix Mac minis: powered off, shelved (or re-purpose — TBD)
+- [ ] Archive `kevindurb/k8s` on GitHub (read-only, no delete)
+- [ ] `kevindurb/infra` stays archived as-is (reference only)
+- [ ] Decommission the 5 in-flight OpenSpec changes in the old repo
+      (add-volsync-backups, migrate-secrets-to-bitwarden, deploy-arr-suite,
+      add-obsidian-livesync, configure-node-ntp-pool) — they die with the
+      archive; the secret-management decision moves to vault-or-bws above
+
+## 5. Explicitly abandoned
+
+- Kubernetes, Argo CD, k3s — entire control plane, KubeVirt (idle), all
+  operators, zrepl mesh (superseded by vzdump + one-shot cutover dump)
+- The 5 OpenSpec changes listed above (see Phase 4)
+- SealedSecrets / BSM operator / in-cluster secrets machinery — secrets now
+  live in ansible-vault (or bws at apply time)
+- `kevindurb/infra` as a live repo (already archived; tailnet policy moves
+  here)
+
+## 6. Open decisions
+
+- Off-site backups (PBS at a friend's house): deferred, not scheduled.
+  Until then rust is the only backup copy.
+- ansible-vault vs bws at apply time: pick at Phase 0/3.
+- `omada` node placement (drone-02 assumed; any node works).
+- Immich restore mechanics: LXC restore vs fresh install + pg_dump restore —
+  decide at restore time based on LXC backup fidelity test.
+- Unimatrix minis: shelve vs partial reuse (e.g., as an off-site PBS box is
+  *not* preferred — see above; PBS lives at a friend's).
+- Hostnames `drone-01..03` kept for PVE nodes (SSH/tailnet continuity).
+
+## 7. Phase status
+
+- Phase 0: not started (this document)
+```
+
