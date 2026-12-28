@@ -8,7 +8,7 @@ drone-04 to take over — packages installed, config written and validated
 against a dummy driver — without touching the live feed. The actual cutover
 (USB move + k8s `nut` removal) happens in the Phase 2 wipe window.
 
-## Requirements
+## ADDED Requirements
 
 ### Requirement: NUT is staged on drone-04, inactive
 `nut` and `nut_exporter` SHALL be installed on drone-04 with configuration

@@ -5,7 +5,7 @@
 Every configuration change to homelab hosts flows through git and is applied
 by GitHub Actions, never by hand. PRs are checked; merges to `main` apply.
 
-## Requirements
+## ADDED Requirements
 
 ### Requirement: PR-time verification
 Every pull request that touches `ansible/**` SHALL run `ansible-lint`,

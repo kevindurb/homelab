@@ -110,23 +110,33 @@ Everything is applied by GitHub Actions; nothing is edited on the hosts.
 
 ## 4. Migration phases
 
-### Stage 0 — `stage-0-bootstrap` (nothing touches the running cluster)
+### Stage 0 — `stage-0-bootstrap` (contacts no machine at all)
 
-Tracked as the OpenSpec change `stage-0-bootstrap`. Hard rule: zero impact
-on the k8s cluster; inventory is drone-04-only; in-cluster `nut` stays up.
+Hard rule: **nothing in Stage 0 opens an SSH/API connection to any host.**
+Scope is repo, CI definition, docs. Zero connection attempts, not even
+read-only ones.
 
 - [x] `kevindurb/homelab` created (this repo)
 - [x] Import live tailnet policy → `tailscale/policy.hujson` (2026-12-28)
 - [x] Create Tailscale federated identity (policy_file scope) + GitHub
       `TS_OAUTH_ID` / `TS_AUDIENCE` / `TS_TAILNET` secrets; policy apply via CI
-- [ ] Ansible skeleton: inventory (drone-04 only for now), `ansible.cfg`,
-      `roles/common`, lint clean; `ANSIBLE_VAULT_PASSWORD` secret
-- [ ] ACL PR: additive `tag:gha` (+ SSH grant to drone-04); no removals
-- [ ] drone-04: add datasets `rust/backups/pve`, `rust/pre-pve`; NFS export
-      `rust/backups/pve` to the three minis; stage `nut` + `nut_exporter`
-      (installed, `dummy-ups` validated, NOT activated — UPS USB stays on
-      drone-03 until Phase 2)
-- [ ] Verify zsend/zrecv path on a throwaway dataset
+- [ ] Ansible skeleton: inventory, `ansible.cfg`, `roles/common`; lint CI only
+- [ ] `ANSIBLE_VAULT_PASSWORD` secret + placeholder vault file
+- [ ] MIGRATION.md + README document the stage boundary
+
+### Stage 1 — `stage-1-drone04` (first contact, drone-04 only, additive only)
+
+First stage that talks to a live host — and only drone-04. No k8s object is
+read differently, let alone modified, except one throwaway zvol used to
+rehearse the Phase 1 dump procedure.
+
+- [ ] ACL PR: additive `tag:gha` + SSH grant to drone-04's tag (no removals)
+- [ ] `apply.yml` + `drift.yml`; first run via `workflow_dispatch` + `--check`
+- [ ] drone-04: datasets `rust/backups/pve`, `rust/pre-pve`; NFS export of
+      `rust/backups/pve` to the three minis; nut + nut_exporter staged via
+      `dummy-ups` validation (NOT activated; UPS stays on drone-03)
+- [ ] Throwaway-dataset rehearsal: snapshot → send → recv → read-only verify
+- [ ] Inventory facts for drone-04 recorded
 
 ### Phase 1 — freeze & dump (downtime begins)
 

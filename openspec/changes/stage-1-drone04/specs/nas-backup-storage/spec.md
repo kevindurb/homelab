@@ -7,7 +7,7 @@ pre-cutover point-in-time dump of every k8s volume, and the steady-state
 Proxmox backup target. Both must exist, be sized, and be verified before any
 k8s node is wiped.
 
-## Requirements
+## ADDED Requirements
 
 ### Requirement: Dedicated datasets on rust
 The `rust` pool SHALL carry two new filesystems: `rust/backups/pve` (vzdump
@@ -33,10 +33,10 @@ as root), everything else on drone-04 unchanged.
   other LAN host gets `access denied`
 
 ### Requirement: Pre-migration dump path verified
-Before any node is wiped, the migration runbook's per-node snapshot/send/recv
-procedure SHALL have been executed against a throwaway dataset on the k8s
-nodes and the result verified by mounting the received snapshot clone
-read-only and spot-checking contents.
+The migration runbook MUST execute its per-node snapshot/send/recv procedure
+on a throwaway dataset on the k8s nodes before any node is wiped, and the
+result MUST be verified by mounting the received snapshot clone read-only
+and spot-checking contents.
 
 #### Scenario: dry-run dump
 - **WHEN** the dry run executes `zfs snapshot`, `zfs send`, and `zfs recv`
