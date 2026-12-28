@@ -1,10 +1,17 @@
 ## Context
 
-The k8s cluster is still serving production-ish traffic; nothing in this change
-may perturb it. Phase 0 exists so that when we quiesce the workloads in Phase 1,
+The k8s cluster is still serving production traffic; nothing in this change
+may perturb it. Stage 0 exists so that when we quiesce the workloads later,
 the dump path is already proven and the repo is ready to manage the new hosts.
 drone-04 is the only always-on, non-k8s machine and therefore the natural home
 for pre-migration state and backup targets.
+
+Hard rule for this stage: **nothing touches the running cluster.** No k8s
+objects are created/modified/deleted, no node is drained or rebooted, and the
+inventory lists **drone-04 only** until the PVE nodes are rebuilt (that is a
+later phase). Where similar work already exists in-cluster (notably `nut`),
+this change adds the replacement side-by-side and leaves the k8s original
+untouched until the cleanup phase removes it.
 
 Current state: `homelab` repo contains only the policy workflow and the
 migration doc; no Ansible. drone-04 exports only `/media` today. The UPS
@@ -18,9 +25,10 @@ wiped).
   apply all work from CI against tailnet-reachable hosts, with OIDC auth.
 - `rust/pre-pve` and `rust/backups/pve` datasets + restricted NFS export, with
   a **rehearsed** snapshot→send→recv→verify procedure.
-- UPS monitoring relocated to drone-04 and scrapable by the future monitoring
-  guest.
-- Inventory covering all four hosts so later phases are pure content, not plumbing.
+- UPS monitoring available on drone-04 and scrapable by the future monitoring
+  guest — without removing the existing in-cluster `nut` yet.
+- Inventory scoped to drone-04 only; the minis join inventory when they are
+  PVE hosts, so CI can never accidentally converge the live k8s nodes.
 
 **Non-Goals**
 - No host is reinstalled; no k8s workload is scaled down; no data migrates.
@@ -51,7 +59,8 @@ wiped).
 6. **nut + nut_exporter as systemd units on drone-04** (not Quadlet): NUT is a
    classic system daemon, FCOS ships it in an appropriate image stream layer
    or via layered package; the exporter is a static binary. If layering proves
-   painful on FCOS, fall back to a podman quadlet for the exporter only.
+   painful on FCOS, fall back to a podman quadlet for the exporter only. The
+   existing in-cluster `nut` deployment is **not** touched in this stage.
 7. **Branch protection unavailable** (GitHub free, private repo): CI red/green
    is advisory; merge discipline is manual. Recorded in MIGRATION.md §3.
 
@@ -63,8 +72,12 @@ wiped).
   later).
 - [OIDC federation misconfigured → CI applies nothing or fails closed] → Safe
   failure direction; first live apply is verified manually by watching logs.
-- [UPS USB move causes a monitoring gap] → angling the move into a short
-  planned window; NUT on drone-04 verified with `upsc` before declaring done.
+- [UPS USB move causes two monitors to disagree] → Harmless while both exist:
+  the in-cluster nut keeps running untouched; drone-04 nut is validated in
+  parallel; the k8s one is deleted only in the cleanup phase after PVE is live.
+- [Accidental convergence of the k8s nodes by CI] → Inventory contains only
+  drone-04; the `pve-hosts` group is added in the PVE-install phase; the
+  apply job additionally guards on `--limit` matching drone-04 until then.
 - [Dump-path dry run touches shared `rust` pool] → dry run uses a 1 GiB
   throwaway dataset created and destroyed inside the change; no other rust
   consumer is affected.

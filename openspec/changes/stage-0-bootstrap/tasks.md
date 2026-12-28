@@ -1,21 +1,21 @@
 ## 1. Ansible skeleton (repo)
 
-- [ ] 1.1 Create `ansible.cfg`, `inventory/hosts.yaml` (drone-01..03, drone-04; static IPs, `ansible_user=root` or per-host users documented)
-- [ ] 1.2 Create `roles/common` (base packages, sshd hardening drop-in, `tailscale` join state check, sysctl incl. nothing ZFS-specific yet) and wire it into `playbooks/site.yml`
+- [ ] 1.1 Create `ansible.cfg`, `inventory/hosts.yaml` — **drone-04 only** at this stage (a `pve` group placeholder may exist but must contain no PVE hosts yet); minis are added when they become PVE nodes
+- [ ] 1.2 Create `roles/common` (base packages, sshd hardening drop-in, `tailscale` join state check, sysctl) and wire it into `playbooks/site.yml` scoped to drone-04
 - [ ] 1.3 Vault-encrypt a placeholder `secrets.yml`; wire `ANSIBLE_VAULT_PASSWORD_FILE` via env
 - [ ] 1.4 Add `.ansible-lint`, `.yamllint`; `ansible-lint` and `--syntax-check` pass clean on an empty play
 
 ## 2. CI workflows
 
 - [ ] 2.1 `lint.yml`: on PRs touching `ansible/**` (or repo root), run yamllint + ansible-lint + syntax-check
-- [ ] 2.2 `apply.yml`: on PR, `--check --diff` (diff in job log); on push to main, full apply; `concurrency: ansible-apply`, `cancel-in-progress: false`
+- [ ] 2.2 `apply.yml`: on PR, `--check --diff` (diff in job log); on push to main, full apply against the drone-04-only inventory; `concurrency: ansible-apply`, `cancel-in-progress: false`
 - [ ] 2.3 `tailscale/github-action` OIDC join with `tag:gha` (pending ACL tag from the policy PR); until that lands, gate the job on it being defined
 - [ ] 2.4 `drift.yml`: weekly cron; `--check --diff`; open/update single tracking issue via `actions/github-script`
 - [ ] 2.5 Add `ANSIBLE_VAULT_PASSWORD` as a repo secret (manual, one-time)
 
 ## 3. Tailnet ACL prerequisite
 
-- [ ] 3.1 PR to `tailscale/policy.hujson`: add `tag:gha` tagOwners + grants `tag:gha -> tag:pve-hosts/tcp:22` (or `tag:k8s-node`-renamed equivalent) + `tag:gha -> drone-04 tcp:22`; policy test asserts pass
+- [ ] 3.1 PR to `tailscale/policy.hujson`: add `tag:gha` tagOwners + grants granting `tag:gha` SSH (tcp:22) to drone-04's existing tag (check the console for drone-04's tag when writing the PR; likely `tag:infra`) — **additive only; no removals, no retagging**; policy test asserts pass
 - [ ] 3.2 Verify `ssh drone-04` from a runner works through Tailscale SSH (`tailscale ssh` role path, or key-based fallback documented)
 
 ## 4. drone-04 storage
@@ -32,7 +32,7 @@
 - [ ] 5.3 Install `nut_exporter` (static binary or quadlet), scrape endpoint on UPS host port 9199 or agreed port
 - [ ] 5.4 Verify `upsc` shows charge/load/runtime; verify exporter endpoint returns Prometheus textformat
 - [ ] 5.5 Write `SHUTDOWN.md` (thresholds, who does what, in what order, when automation is deliberately absent)
-- [ ] 5.6 Remove/neutralize NUT on the previous holder of the USB device
+- [ ] 5.6 Confirm the in-cluster `nut` keeps running (no changes to k8s); its removal is deferred to the cleanup change after PVE is live
 
 ## 6. Dump-path rehearsal
 

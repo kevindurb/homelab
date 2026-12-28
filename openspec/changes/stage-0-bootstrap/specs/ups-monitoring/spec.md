@@ -9,16 +9,17 @@ next power event.
 
 ## Requirements
 
-### Requirement: NUT runs on drone-04
-`nut` (driver for the UPS HID/USB device) SHALL run as a systemd service on
-drone-04 after the USB device is moved there. The previous host SHALL have
-its NUT packages removed or disabled to avoid split-brain reporting.
+### Requirement: NUT runs on drone-04 alongside the existing deployment
+`nut` (driver for the UPS HID/USB device) SHALL run on drone-04 after the USB
+device is moved there. The in-cluster Kubernetes `nut` deployment SHALL NOT
+be modified or removed in this stage; its retirement belongs to the cleanup
+phase after PVE is live. Two readers reporting the same UPS is acceptable
+and expected during the transition.
 
 #### Scenario: UPS attached to drone-04
-- **WHEN** the USB device is moved and drone-04 reboots (or the service is
-  started)
+- **WHEN** the USB device is moved and drone-04's nut service is started
 - **THEN** `upsc <ups>` returns battery charge, load, and runtime, and the
-  previous monitoring host no longer claims the device
+  existing in-cluster nut continues to run untouched
 
 ### Requirement: Metrics exposed for Prometheus
 `nut_exporter` (or an agreed equivalent) SHALL expose UPS metrics on an

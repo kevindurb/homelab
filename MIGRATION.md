@@ -110,22 +110,25 @@ Everything is applied by GitHub Actions; nothing is edited on the hosts.
 
 ## 4. Migration phases
 
-### Phase 0 — scaffold (no downtime)
+### Stage 0 — `stage-0-bootstrap` (nothing touches the running cluster)
+
+Tracked as the OpenSpec change `stage-0-bootstrap`. Hard rule: zero impact
+on the k8s cluster; inventory is drone-04-only; in-cluster `nut` stays up.
+
 - [x] `kevindurb/homelab` created (this repo)
-- [ ] Import live tailnet policy → `tailscale/policy.hujson` (from admin
-      console Access Controls page; includes the 2026-12-28 manual edits)
-- [ ] Create Tailscale federated identity (policy_file scope) + GitHub
-      `TS_OAUTH_ID` / `TS_AUDIENCE` / `TS_TAILNET` secrets
-- [ ] Ansible skeleton: inventory (drone-01..03, drone-04), `ansible.cfg`,
-      `roles/common` (users, ssh, tailscale, nftables?), lint clean
-- [ ] New ACLs: `tag:gha` (ephemeral CI), tags for `pve` hosts and guests,
-      `tag:gha` → hosts tcp/22; HAProxy/serve rules per guest as needed
+- [x] Import live tailnet policy → `tailscale/policy.hujson` (2026-12-28)
+- [x] Create Tailscale federated identity (policy_file scope) + GitHub
+      `TS_OAUTH_ID` / `TS_AUDIENCE` / `TS_TAILNET` secrets; policy apply via CI
+- [ ] Ansible skeleton: inventory (drone-04 only for now), `ansible.cfg`,
+      `roles/common`, lint clean; `ANSIBLE_VAULT_PASSWORD` secret
+- [ ] ACL PR: additive `tag:gha` (+ SSH grant to drone-04); no removals
 - [ ] drone-04: add datasets `rust/backups/pve`, `rust/pre-pve`; NFS export
-      `rust/backups/pve` to the three minis; move UPS USB here; install
-      nut + nut_exporter
+      `rust/backups/pve` to the three minis; move UPS USB here (k8s `nut`
+      stays running until cleanup phase); install nut + nut_exporter
 - [ ] Verify zsend/zrecv path on a throwaway dataset
 
 ### Phase 1 — freeze & dump (downtime begins)
+
 - [ ] Scale all k8s apps to zero; confirm no writes
 - [ ] Per mini: `zfs snapshot -r k8s/volumes`; `zfs send` each stream to
       `rust/pre-pve/<node>/`
@@ -193,7 +196,8 @@ succeeds.
 
 - Off-site backups (PBS at a friend's house): deferred, not scheduled.
   Until then rust is the only backup copy.
-- ansible-vault vs bws at apply time: pick at Phase 0/3.
+- ansible-vault vs bws at apply time: **decided — ansible-vault**, with
+  `ANSIBLE_VAULT_PASSWORD` as the only GitHub secret.
 - `omada` node placement (drone-02 assumed; any node works).
 - Immich restore mechanics: LXC restore vs fresh install + pg_dump restore —
   decide at restore time based on LXC backup fidelity test.
@@ -201,8 +205,9 @@ succeeds.
   *not* preferred — see above; PBS lives at a friend's).
 - Hostnames `drone-01..03` kept for PVE nodes (SSH/tailnet continuity).
 
-## 7. Phase status
+## 7. Status
 
-- Phase 0: not started (this document)
-```
+- Stage 0 (`stage-0-bootstrap` change): proposed, not started
+- Everything else: not started
+
 
