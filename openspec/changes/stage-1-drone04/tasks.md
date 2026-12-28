@@ -15,7 +15,7 @@
 
 - [ ] 3.1 Gather facts on drone-04 (`setup` module); record in `inventory/host_vars/drone-04.yml`
 - [ ] 3.2 Create `rust/backups/pve` + `rust/pre-pve` (record sizes, quota/reservation decision — do not starve `/media`)
-- [ ] 3.3 NFS export of `rust/backups/pve` → 192.168.42.21-23, `no_root_squash,sync,no_subtree_check`; `showmount -e` from a mini and from a non-exported LAN host (must fail)
+- [ ] 3.3 NFS export of `rust/backups/pve` → 192.168.42.21-23 (prod) and 192.168.42.31-33 (staging), `no_root_squash,sync,no_subtree_check`; `showmount -e` from a mini and from a non-exported LAN host (must fail); `showmount -e` again from a staging node at Stage 2
 - [ ] 3.4 Doc: `docs/storage-backup-layout.md`
 
 ## 4. UPS staging

@@ -23,9 +23,10 @@ mount semantics.
   dataset conventions
 
 ### Requirement: NFS export restricted to the cluster
-`rust/backups/pve` SHALL be exported over NFS to exactly the three PVE nodes
-(192.168.42.21-23) with root-squash disabled for that export only (PVE mounts
-as root), everything else on drone-04 unchanged.
+`rust/backups/pve` SHALL be exported over NFS to exactly the six PVE nodes
+(192.168.42.21-23 prod, 192.168.42.31-33 staging) with root-squash
+disabled for that export only (PVE mounts as root), everything else on
+drone-04 unchanged.
 
 #### Scenario: export visible from a PVE node
 - **WHEN** a PVE installer or PVE node mounts the export

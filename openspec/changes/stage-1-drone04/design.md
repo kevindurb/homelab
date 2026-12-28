@@ -37,10 +37,11 @@ if the image supports it cleanly, else quadlet.
 3. **nut via rpm-ostree layer preferred, quadlet acceptable.** Constraint:
    no FCOS hacks; if the package isn't in the Fedora repos for this stream,
    the quadlet wins outright.
-4. **NFS export `no_root_squash` scoped to the three minis, one dataset.**
+4. **NFS export `no_root_squash` scoped to the six PVE nodes, one dataset.**
    PVE writes vzdump archives as root; everything else on drone-04 keeps
-   squash. Documented; PBS off-site remains the real fix for hostile-PVE
-   scenarios.
+   squash. The staging trio (192.168.42.31-33) is included because the
+   staging cluster rehearses vzdump against this export. Documented; PBS
+   off-site remains the real fix for hostile-PVE scenarios.
 5. **Rehearsal is a hard gate for Phase 1.** The Phase 1 proposal will
    reference the rehearsal log (timings, byte counts, verification output).
 

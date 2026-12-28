@@ -16,8 +16,13 @@ once". If it opens a connection to any machine, it is not Stage 0.**
    everything is verified by lint and syntax checks only.
 2. **Stage 1 — `stage-1-drone04`**: first contact, drone-04 only, additive
    changes only (ACL, `apply.yml`/`drift.yml`, datasets, nfs export, rehearsal).
-3. **Phases 1–4** (§4): freeze & dump → build the PVE cluster → guests →
-   soak & clean up. Downtime starts at Phase 1.
+3. **Stage 2 — `stage-2-staging-cluster`**: build the whole thing once on a
+   scratch PVE cluster (`stage-pve-01/02/03`, 192.168.42.31-33) made from the
+   retired Haswell desktops. Empty/synthetic data, `staging-` hostnames on the
+   shared tailnet. k8s untouched; downtime has not started.
+4. **Phases 1–4** (§4): freeze & dump → rebuild the PVE cluster from the
+   staging-proven playbooks → inject data → soak & clean up. Downtime starts
+   at Phase 1 and shrinks to the cutover itself.
 
 The full plan is §4; the stage rule above is the one invariant everything
 else hangs off.
@@ -26,7 +31,7 @@ else hangs off.
 ## 1. Target architecture
 
 ```
-drone-01 (PVE node, 192.168.42.21)      drone-02 (PVE node, 192.168.42.22)
+pve-01 (PVE node, 192.168.42.21)       pve-02 (PVE node, 192.168.42.22)
 ├── svc-core        LXC                  ├── haos        VM (HAOS qcow2)
 │    pocket-id (OIDC), smtp-relay        │    Zigbee dongle USB passthrough
 ├── svc-apps        LXC                  │    HA add-ons: mosquitto,
@@ -37,7 +42,7 @@ drone-01 (PVE node, 192.168.42.21)      drone-02 (PVE node, 192.168.42.22)
 │    prometheus, grafana,                  │    audiobookshelf
 │    alertmanager, gatus                   ├── omada (LXC, 1 vCPU, static LAN IP)
 
-drone-03 (PVE node, 192.168.42.23)
+pve-03 (PVE node, 192.168.42.23)
 ├── immich          LXC   (postgres + redis + machine-learning)
 └── svc-arr         LXC   (sonarr, radarr, prowlarr, bazarr,
                            qbittorrent, seerr)
@@ -45,9 +50,14 @@ drone-03 (PVE node, 192.168.42.23)
 drone-04 (unchanged role): Fedora CoreOS, bare metal
   rust pool, /media NFS export, sanoid, makemkv + handbrake-transcode
   quadlets + systemd timers, nut + nut_exporter (UPS USB),
-  rust/backups/pve (vzdump target, NFS-exported),
+  rust/backups/pve (vzdump target, NFS-exported to prod + staging nodes),
   rust/pre-pve      (one-shot pre-migration cutover dump)
 ```
+
+A staging replica of this layout exists as `stage-pve-01/02/03` on
+192.168.42.31-33 (see Stage 2 in §4). It runs the same playbooks with
+`staging-`-prefixed guest names on the shared tailnet and carries no real
+data.
 
 Notes:
 
@@ -81,7 +91,9 @@ Notes:
   This is the point-of-no-return gate: nothing gets wiped before this verifies.
 - **Steady state:** nightly vzdump over NFS to `rust/backups/pve`
   (`--mode snapshot`; stop-mode fallback for HAOS if guest-agent misbehaves).
-  Retention: daily×7, weekly×4, monthly×3. Alert on backup failure.
+  Retention: daily×7, weekly×4, monthly×3. Alert on backup failure. The
+  staging cluster runs the same job against the same export for as long as
+  it exists — a rehearsal of the job and restore path, not a second backup.
 - **Immich**: vzdump of the LXC is crash-consistent (WAL replay covers it);
   add a `pg_dump` sidecar into rust for a logical second copy. Immich's media
   library (`/media/immich`, ~318 GiB) is *not* backed up anywhere today and
@@ -108,6 +120,10 @@ Everything is applied by GitHub Actions; nothing is edited on the hosts.
   `tailscale/github-action` (OIDC federation, `tag:gha`). No static keys or
   SSH private keys in GitHub. SSH access to hosts is Tailscale SSH, ACLed to
   `tag:gha` → PVE hosts + guests on tcp/22 only.
+- Staging is applied **manually** from a workstation against
+  `inventory/staging` (`staging-` hostnames, 192.168.42.31-33). CI targets
+  production only. One playbook tree serves both; environments differ only
+  via inventory/group_vars, never via conditionals inside roles.
 - Secrets: `ANSIBLE_VAULT_PASSWORD` is the only GitHub secret. App secrets
   live in ansible-vault in this repo (option to switch to bws-at-apply-time
   later).
@@ -149,12 +165,43 @@ rehearse the Phase 1 dump procedure.
 - [ ] ACL PR: additive `tag:gha` + SSH grant to drone-04's tag (no removals)
 - [ ] `apply.yml` + `drift.yml`; first run via `workflow_dispatch` + `--check`
 - [ ] drone-04: datasets `rust/backups/pve`, `rust/pre-pve`; NFS export of
-      `rust/backups/pve` to the three minis; nut + nut_exporter staged via
+      `rust/backups/pve` to the minis and the staging nodes
+      (192.168.42.21-23, 192.168.42.31-33); nut + nut_exporter staged via
       `dummy-ups` validation (NOT activated; UPS stays on drone-03)
 - [ ] Throwaway-dataset rehearsal: snapshot → send → recv → read-only verify
 - [ ] Inventory facts for drone-04 recorded
 
+### Stage 2 — `stage-2-staging-cluster` (staging PVE, k8s untouched)
+
+The pre-November drone-01/02/03 — three Haswell desktops (i5-4590,
+16/24/16 GiB DDR3, 480 GB Team NVMe each, SATA SSDs unused for the pool) —
+become a scratch cluster: **`stage-pve-01/02/03`, 192.168.42.31-33**.
+Whole-disk ZFS, 3-node pvecm, no shared storage, no HA — the same recipe
+as production, built from the same playbooks. Guests run under `staging-`
+hostnames on the shared tailnet with **empty/synthetic data only**.
+
+Everything Phases 2–3 will do on the minis is executed here first:
+
+- [ ] PVE install ×3; ZFS on NVMe; ARC cap; KSM off; Secure Boot off
+- [ ] `pvecm` 3-node quorum; no shared storage, no HA
+- [ ] Repo parameterized: `inventory/staging` + `inventory/production`;
+      host identity from inventory/group_vars, never role conditionals
+- [ ] All Phase-3 guests built from the prod playbooks, `staging-` prefixed,
+      validated against the Phase 3 checklist (responds, pocket-id auth,
+      metrics in grafana, vzdump succeeds)
+- [ ] Nightly vzdump on staging → `rust/backups/pve`; one test restore into
+      staging; backup-failure alert exercised once
+- [ ] Runs as long as needed; the green checklist gates the cutover proposal
+
+**No real data ever lands on staging.** The real-data path is proven by the
+Stage 1 rehearsal and the `rust/pre-pve` dumps, not by staging. Full
+detail: openspec change `stage-2-staging-cluster`. Cutover rebuilds prod
+from these playbooks — never a staging→prod image restore.
+
 ### Phase 1 — freeze & dump (downtime begins)
+
+Stage 2 must be green first; after it is, downtime is measured in hours,
+not weeks.
 
 - [ ] Scale all k8s apps to zero; confirm no writes
 - [ ] Per mini: `zfs snapshot -r k8s/volumes`; `zfs send` each stream to
@@ -164,8 +211,14 @@ rehearse the Phase 1 dump procedure.
 - [ ] Save list of what was running (argocd app list) for cross-check later
 
 ### Phase 2 — build the cluster (downtime continues)
-- [ ] Wipe drone-01/02/03; install PVE (whole-disk ZFS); keep hostnames
-      and the 192.168.42.21–23 IPs; Secure Boot stays off
+
+A re-execution of the Stage 2 procedure on the minis — every step already
+ran on staging. Expect differences only where hardware differs (GPU, NIC
+enumeration), not in the playbooks.
+
+- [ ] Wipe drone-01/02/03; install PVE (whole-disk ZFS); hostnames
+      `pve-01..03`, IPs 192.168.42.21–23 (DHCP reservations); Secure Boot
+      stays off
 - [ ] UPS cutover: move the USB from drone-03 to drone-04, switch `nut`
       from `dummy-ups` to the live driver, verify `upsc`, then delete the
       k8s `nut` deployment
@@ -179,6 +232,9 @@ rehearse the Phase 1 dump procedure.
 ### Phase 3 — guests (restore order)
 Each guest: create LXC/VM → base OS → tailscale (tag) → tailscale serve
 route(s) → packages → quadlets/config from this repo → restore data.
+This is the same procedure Stage 2 validated, run with production data:
+payloads come from the `rust/pre-pve` dumps; staging carried empty or
+synthetic data only.
 
 1. `svc-core` (pocket-id, smtp-relay) — everything else OIDC-logs-in later
 2. `svc-monitoring` (prometheus, grafana, alertmanager, gatus)
@@ -228,16 +284,29 @@ succeeds.
   Until then rust is the only backup copy.
 - ansible-vault vs bws at apply time: **decided — ansible-vault**, with
   `ANSIBLE_VAULT_PASSWORD` as the only GitHub secret.
-- `omada` node placement (drone-02 assumed; any node works).
+- `omada` node placement (pve-02 assumed; any node works).
 - Immich restore mechanics: LXC restore vs fresh install + pg_dump restore —
   decide at restore time based on LXC backup fidelity test.
 - Unimatrix minis: shelve vs partial reuse (e.g., as an off-site PBS box is
   *not* preferred — see above; PBS lives at a friend's).
-- Hostnames `drone-01..03` kept for PVE nodes (SSH/tailnet continuity).
+- Hostnames: **decided — `pve-01..03`** (staging twins `stage-pve-01..03`
+  @ 192.168.42.31-33). Supersedes the earlier "keep drone-01..03" call;
+  tailnet-stable service names carry over, node names change.
+- Tailnet for staging: **decided — same tailnet, `staging-` hostname
+  prefix**; no second tailnet, no ACL fork.
+- Staging data: **decided — empty/synthetic only.** Real data moves only
+  via `rust/pre-pve` at cutover.
+- Staging lifespan: **decided — indefinite.** Retirement of the Haswells
+  after cutover is deferred, not decided.
+- Cutover mechanics: **decided — wipe minis, rebuild from the staging-proven
+  playbooks, inject dumps from `rust/pre-pve`.** No staging→prod image or
+  vzdump restore.
 
 ## 7. Status
 
 - Stage 0 (`stage-0-bootstrap` change): implemented, in review (repo + lint CI only; vault secret pending)
-- Everything else: not started
+- Stage 1 (`stage-1-drone04` change): in progress
+- Stage 2 (`stage-2-staging-cluster` change): proposed 2026-12-28; blocked on Stage 1
+- Phases 1–4: not started; Phase 1 begins only after Stage 2 is green
 
 

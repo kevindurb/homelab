@@ -16,7 +16,8 @@ it contacts **only drone-04**, additively, with the cluster untouched.
   OIDC join) and `drift.yml` (weekly `--check --diff`, opens/updates an
   issue on drift). Both target drone-04 only; `pve` group stays empty.
 - **drone-04 — storage**: `rust/backups/pve` (vzdump target, NFS-exported to
-  192.168.42.21-23, `no_root_squash`) and `rust/pre-pve` (cutover dumps).
+  192.168.42.21-23 for prod and 192.168.42.31-33 for the staging cluster,
+  `no_root_squash`) and `rust/pre-pve` (cutover dumps).
 - **drone-04 — UPS**: `nut` + `nut_exporter` installed, config validated
   against `dummy-ups`, not activated. USB stays on drone-03 feeding k8s nut.
 - **Rehearsal**: snapshot/send/recv of a throwaway zvol from a k8s node into

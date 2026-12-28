@@ -25,10 +25,12 @@ context: |
     Console edits are overwritten by the next merge. Do not edit the console.
   - Drift is detected weekly (--check --diff) and filed as an issue.
 
-  Layout: drone-01 = svc-core + svc-apps + svc-monitoring (LXC);
-  drone-02 = haos (VM, Zigbee USB passthrough) + media (jellyfin LXC) +
-  omada; drone-03 = immich + svc-arr; drone-04 = storage only.
-  Hostnames and IPs stay as-is (192.168.42.21-24).
+  Layout: pve-01 = svc-core + svc-apps + svc-monitoring (LXC);
+  pve-02 = haos (VM, Zigbee USB passthrough) + media (jellyfin LXC) +
+  omada; pve-03 = immich + svc-arr; drone-04 = storage only.
+  Prod nodes pve-01..03 = 192.168.42.21-23; staging twins stage-pve-01..03
+  = 192.168.42.31-33 (staging- prefixed guests on the shared tailnet,
+  empty/synthetic data only; see Stage 2 in MIGRATION.md).
 
   Conventions:
   - One guest per concern; config via Ansible roles in this repo.
