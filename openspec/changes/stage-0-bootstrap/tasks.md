@@ -10,13 +10,13 @@
 - [x] 2.1 `.ansible-lint`, `.yamllint` configs
 - [x] 2.2 `ansible-lint` + `ansible-playbook --syntax-check site.yml` pass locally
 - [x] 2.3 `.github/workflows/lint.yml`: PR + push trigger; jobs: yamllint → ansible-lint → syntax-check; no host connectivity
-- [ ] 2.4 Confirm the workflow passes on the PR that adds it (self-referential sanity check)
+- [x] 2.4 Confirm the workflow passes on the PR that adds it (self-referential sanity check)
 
 ## 3. Vault
 
 - [x] 3.1 `ansible-vault` a placeholder `group_vars/all/vault.yml` with one dummy key; verify `ansible-vault view` works
 - [x] 3.2 Create repo secret `ANSIBLE_VAULT_PASSWORD` (manual, one-time)
-- [ ] 3.3 CI decrypt check: lint job decrypts the placeholder and fails if it can't (proves the secret wiring)
+- [x] 3.3 CI decrypt check: lint job decrypts the placeholder and fails if it can't (proves the secret wiring)
 - [x] 3.4 `.gitignore` already excludes `.vault_pass`; double-check nothing plaintext-ish is tracked (`git grep` for obvious secret patterns)
 
 ## 4. Docs
