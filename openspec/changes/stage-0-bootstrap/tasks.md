@@ -25,14 +25,13 @@
 - [ ] 4.3 NFS export `rust/backups/pve` to `192.168.42.21-23` with `no_root_squash`, `sync`, `no_subtree_check`; `exportfs -ra`; verify from another LAN host that export is refused
 - [ ] 4.4 Document dataset layout in repo (`docs/storage-backup-layout.md`)
 
-## 5. UPS on drone-04
+## 5. UPS staging on drone-04 (USB stays on drone-03)
 
-- [ ] 5.1 Move UPS USB to drone-04; install `nut` (package or FCOS layer — spike first, quadlet fallback)
-- [ ] 5.2 Configure `ups.conf`/`upsd.conf`/`upsmon.conf` for localhost-only monitoring; enable + start
-- [ ] 5.3 Install `nut_exporter` (static binary or quadlet), scrape endpoint on UPS host port 9199 or agreed port
-- [ ] 5.4 Verify `upsc` shows charge/load/runtime; verify exporter endpoint returns Prometheus textformat
-- [ ] 5.5 Write `SHUTDOWN.md` (thresholds, who does what, in what order, when automation is deliberately absent)
-- [ ] 5.6 Confirm the in-cluster `nut` keeps running (no changes to k8s); its removal is deferred to the cleanup change after PVE is live
+- [ ] 5.1 Install `nut` on drone-04 (package or FCOS layer); do **not** start it against the real UPS
+- [ ] 5.2 Write `ups.conf` (`dummy-ups` test config) + `upsd.conf`/`upsmon.conf` real templates for localhost-only monitoring; enable the service but with the dummy driver, or validate config via `upsdrvctl -t` / `upsd -u root -U`
+- [ ] 5.3 Install `nut_exporter`, verify it serves on the chosen port with the dummy driver data
+- [ ] 5.4 Write `SHUTDOWN.md` (thresholds, who shuts down what and in what order, why automation is deliberately absent)
+- [ ] 5.5 Note in Phase-2 handoff (see MIGRATION.md): move UPS USB drone-03 → drone-04, switch nut from dummy to the real HID-2101 driver, delete the k8s `nut` app, verify `upsc` live
 
 ## 6. Dump-path rehearsal
 

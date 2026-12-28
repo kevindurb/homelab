@@ -2,24 +2,35 @@
 
 ## Purpose
 
-The UPS currently feeds UPS data to whatever node holds its USB cable. After
-the move it must keep doing so from drone-04, be exported for Prometheus, and
-be visible enough to catch a dead battery or failed shutdown path before the
-next power event.
+The UPS currently reports through the k8s `nut` pod on drone-03 (the `hardware/ups`
+node). It must keep working until the cluster is dismantled. Stage 0 prepares
+drone-04 to take over — packages installed, config written and validated
+against a dummy driver — without touching the live feed. The actual cutover
+(USB move + k8s `nut` removal) happens in the Phase 2 wipe window.
 
 ## Requirements
 
-### Requirement: NUT runs on drone-04 alongside the existing deployment
-`nut` (driver for the UPS HID/USB device) SHALL run on drone-04 after the USB
-device is moved there. The in-cluster Kubernetes `nut` deployment SHALL NOT
-be modified or removed in this stage; its retirement belongs to the cleanup
-phase after PVE is live. Two readers reporting the same UPS is acceptable
-and expected during the transition.
+### Requirement: NUT is staged on drone-04, inactive
+`nut` and `nut_exporter` SHALL be installed on drone-04 with configuration
+validated against NUT's `dummy-ups` driver. The real driver SHALL NOT be
+enabled against the physical UPS in this stage, and the k8s `nut` deployment
+SHALL remain untouched.
 
-#### Scenario: UPS attached to drone-04
-- **WHEN** the USB device is moved and drone-04's nut service is started
-- **THEN** `upsc <ups>` returns battery charge, load, and runtime, and the
-  existing in-cluster nut continues to run untouched
+#### Scenario: staged but not live
+- **WHEN** Stage 0 completes
+- **THEN** the UPS USB cable is still in drone-03, the k8s `nut` pod is still
+  Running with fresh metrics, and drone-04 has a validated config + a dummy-ups
+  test log proving the stack works
+
+### Requirement: Staged config is real, not a placeholder
+The `ups.conf`/`upsd.conf`/`upsmon.conf` written during staging SHALL be the
+production configs except for the driver name (`dummy-ups` vs the live HID
+driver), so Phase 2 is a one-line driver change plus a USB move.
+
+#### Scenario: cutover is mechanical
+- **WHEN** Phase 2 runs its UPS step
+- **THEN** switching driver, moving the cable, and starting `upsd` yields a
+  working `upsc` output on the first try
 
 ### Requirement: Metrics exposed for Prometheus
 `nut_exporter` (or an agreed equivalent) SHALL expose UPS metrics on an

@@ -16,10 +16,12 @@ gains services and two datasets; everything else is repo and CI plumbing.
   Inventory covers **drone-04 only** at this stage; the PVE nodes join the
   inventory in the PVE-install change, after they are rebuilt.
 - **drone-04 additions only**: `rust/backups/pve` and `rust/pre-pve` datasets,
-  an NFS export of `rust/backups/pve` restricted to 192.168.42.21-23,
-  `nut` + `nut_exporter` (UPS USB moves to drone-04). The existing
-  `nut` workload inside Kubernetes is **left running** — it is removed in the
-  cleanup phase, not here.
+  an NFS export of `rust/backups/pve` restricted to 192.168.42.21-23, and
+  `nut` + `nut_exporter` installed with config staged and validated via NUT's
+  `dummy-ups` driver — but **not activated**. The UPS USB stays on drone-03
+  feeding the k8s `nut` until the wipe window (Phase 2), then moves to
+  drone-04 and the k8s deployment is deleted there. Moving the cable in this
+  stage would blind the running cluster's UPS monitoring.
 - **Dump-path rehearsal**: a throwaway-dataset `zfs send | zfs recv` from a
   k8s node into `rust/pre-pve/dryrun`, verified by mounting the result
   read-only; both sides destroyed afterward. Proves the Phase 1 dump works

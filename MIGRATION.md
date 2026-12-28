@@ -123,8 +123,9 @@ on the k8s cluster; inventory is drone-04-only; in-cluster `nut` stays up.
       `roles/common`, lint clean; `ANSIBLE_VAULT_PASSWORD` secret
 - [ ] ACL PR: additive `tag:gha` (+ SSH grant to drone-04); no removals
 - [ ] drone-04: add datasets `rust/backups/pve`, `rust/pre-pve`; NFS export
-      `rust/backups/pve` to the three minis; move UPS USB here (k8s `nut`
-      stays running until cleanup phase); install nut + nut_exporter
+      `rust/backups/pve` to the three minis; stage `nut` + `nut_exporter`
+      (installed, `dummy-ups` validated, NOT activated — UPS USB stays on
+      drone-03 until Phase 2)
 - [ ] Verify zsend/zrecv path on a throwaway dataset
 
 ### Phase 1 — freeze & dump (downtime begins)
@@ -139,6 +140,9 @@ on the k8s cluster; inventory is drone-04-only; in-cluster `nut` stays up.
 ### Phase 2 — build the cluster (downtime continues)
 - [ ] Wipe drone-01/02/03; install PVE (whole-disk ZFS); keep hostnames
       and the 192.168.42.21–23 IPs; Secure Boot stays off
+- [ ] UPS cutover: move the USB from drone-03 to drone-04, switch `nut`
+      from `dummy-ups` to the live driver, verify `upsc`, then delete the
+      k8s `nut` deployment
 - [ ] `modprobe.d` ARC cap; disable KSM; create `local-zfs` conventions
 - [ ] `pvecm create/add` → 3-node quorum; no shared storage; no HA
 - [ ] On drone-04: wire vzdump NFS target on PVE (datacenter storage),

@@ -25,8 +25,9 @@ wiped).
   apply all work from CI against tailnet-reachable hosts, with OIDC auth.
 - `rust/pre-pve` and `rust/backups/pve` datasets + restricted NFS export, with
   a **rehearsed** snapshot→send→recv→verify procedure.
-- UPS monitoring available on drone-04 and scrapable by the future monitoring
-  guest — without removing the existing in-cluster `nut` yet.
+- UPS monitoring staged on drone-04 (`nut` installed and config-tested with
+  `dummy-ups`) but deliberately inactive until the wipe window; the live UPS
+  feed stays with the in-cluster `nut` on drone-03 until then.
 - Inventory scoped to drone-04 only; the minis join inventory when they are
   PVE hosts, so CI can never accidentally converge the live k8s nodes.
 
@@ -56,11 +57,12 @@ wiped).
 5. **PVE backup via `vzdump --mode snapshot`** (not stop) to avoid downtime of
    guests during backups; HAOS fallback to stop-mode if guest agent misbehaves
    (decided in Phase 2 when measured, not now).
-6. **nut + nut_exporter as systemd units on drone-04** (not Quadlet): NUT is a
-   classic system daemon, FCOS ships it in an appropriate image stream layer
-   or via layered package; the exporter is a static binary. If layering proves
-   painful on FCOS, fall back to a podman quadlet for the exporter only. The
-   existing in-cluster `nut` deployment is **not** touched in this stage.
+6. **nut staged on drone-04, activated at the cutover.** The UPS USB lives on
+   drone-03 feeding the in-cluster `nut` app, which must keep working until
+   the k8s nodes are wiped. In this stage drone-04 gets nut + nut_exporter
+   installed and a config validated with `dummy-ups`; the cable moves and the
+   k8s deployment is deleted in Phase 2. FCOS packaging: if a layer is
+   painful, a quadlet for the exporter only; `nut` itself is a stock RPM.
 7. **Branch protection unavailable** (GitHub free, private repo): CI red/green
    is advisory; merge discipline is manual. Recorded in MIGRATION.md §3.
 
@@ -72,9 +74,9 @@ wiped).
   later).
 - [OIDC federation misconfigured → CI applies nothing or fails closed] → Safe
   failure direction; first live apply is verified manually by watching logs.
-- [UPS USB move causes two monitors to disagree] → Harmless while both exist:
-  the in-cluster nut keeps running untouched; drone-04 nut is validated in
-  parallel; the k8s one is deleted only in the cleanup phase after PVE is live.
+- [UPS USB move breaks k8s nut on drone-03] → The USB cable is not moved in
+  this stage. drone-04 gets nut installed and its config validated against
+  `dummy-ups`; activation happens in Phase 2 when k8s is being dismantled.
 - [Accidental convergence of the k8s nodes by CI] → Inventory contains only
   drone-04; the `pve-hosts` group is added in the PVE-install phase; the
   apply job additionally guards on `--limit` matching drone-04 until then.
@@ -90,15 +92,17 @@ This change *is* the migration-enabling layer. Order:
 
 1. Land ansible-ci (repo scaffold, workflows, vault) — verify lint/check job
    green on a trivial no-op playbook.
-2. drone-04: datasets, export, nut — verify with `ssh drone-04 zpool list`,
-   `showmount -e`, `upsc`.
+2. drone-04: datasets, export, nut config validated against `dummy-ups` —
+   verify with `ssh drone-04 zpool list`, `showmount -e drone-04`, `upsc`
+   against the dummy driver.
 3. Dry-run dump: create throwaway zvol on a k8s node, zfs send → recv into
    `rust/pre-pve/dryrun`, mount clone read-only, compare file counts+sha, then
    destroy both. Record commands in the runbook.
 4. Add `ansible-lint` pass on everything; PR; merge.
 
 Rollback: everything here is additive. Disable the workflows, remove the NFS
-export, destroy the dry-run datasets, restore UPS cable. Nothing touches k8s.
+export, destroy the dry-run datasets and staged nut config. Nothing touches
+k8s; the UPS never moves in this change.
 
 ## Open Questions
 
