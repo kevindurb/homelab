@@ -33,6 +33,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   group: guest-test-${{ github.ref }}
@@ -71,6 +72,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install ansible-core
+
+      - name: Log in to ghcr.io
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+        shell: bash
 
       - name: Boot guest
         id: boot
