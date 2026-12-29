@@ -80,8 +80,13 @@ Notes:
 
 ## 2. Storage and backups
 
-- PVE install uses whole-disk ZFS (single disk per node). ZFS ARC capped at
-  ~4 GiB (`/etc/modprobe.d/zfs.conf`); KSM disabled (`ksmtuned` off).
+- PVE nodes boot the `proxmox-ve` bootc image (`kevindurb/bootc`, published
+  to `ghcr.io/kevindurb/proxmox-ve`): composefs root capped (~150 GiB) on
+  each NVMe, **not** ZFS root. The remainder of the NVMe is the `local-zfs`
+  pool for guest zvols. ZFS ARC capped at ~4 GiB
+  (`/etc/modprobe.d/zfs.conf`); KSM disabled (`ksmtuned` off). Nodes are
+  upgraded by rebuilding the image and `bootc upgrade`, never by apt; both
+  staging and prod nodes follow this. Ansible owns `/etc` only.
 - Per-guest disks: `local-zfs` zvols; media files live on drone-04's rust pool
   (`/media`, NFS) and are *not* copied — paths stay identical.
 - **Pre-migration dump (one-shot):** quiesce apps → `zfs snapshot -r
@@ -176,13 +181,18 @@ rehearse the Phase 1 dump procedure.
 The pre-November drone-01/02/03 — three Haswell desktops (i5-4590,
 16/24/16 GiB DDR3, 480 GB Team NVMe each, SATA SSDs unused for the pool) —
 become a scratch cluster: **`stage-pve-01/02/03`, 192.168.42.31-33**.
-Whole-disk ZFS, 3-node pvecm, no shared storage, no HA — the same recipe
-as production, built from the same playbooks. Guests run under `staging-`
-hostnames on the shared tailnet with **empty/synthetic data only**.
+Installed from the `proxmox-ve` bootc image (composefs root on the NVMe,
+`local-zfs` pool on the remainder), 3-node pvecm, no shared storage, no HA —
+the same recipe as production, built from the same playbooks. Guests run
+under `staging-` hostnames on the shared tailnet with **empty/synthetic
+data only**.
 
 Everything Phases 2–3 will do on the minis is executed here first:
 
-- [ ] PVE install ×3; ZFS on NVMe; ARC cap; KSM off; Secure Boot off
+- [ ] Build + publish `ghcr.io/kevindurb/proxmox-ve`; install the three
+      Haswells from a bootc-generic ISO (staging blueprint: root SSH key,
+      no password user); composefs root capped, `local-zfs` on the remainder;
+      ARC cap; KSM off; Secure Boot off
 - [ ] `pvecm` 3-node quorum; no shared storage, no HA
 - [ ] Repo parameterized: `inventory/staging` + `inventory/production`;
       host identity from inventory/group_vars, never role conditionals
@@ -216,9 +226,9 @@ A re-execution of the Stage 2 procedure on the minis — every step already
 ran on staging. Expect differences only where hardware differs (GPU, NIC
 enumeration), not in the playbooks.
 
-- [ ] Wipe drone-01/02/03; install PVE (whole-disk ZFS); hostnames
-      `pve-01..03`, IPs 192.168.42.21–23 (DHCP reservations); Secure Boot
-      stays off
+- [ ] Wipe drone-01/02/03; install from the same `proxmox-ve` bootc image
+      and ISO procedure proven on staging; hostnames `pve-01..03`, IPs
+      192.168.42.21–23 (DHCP reservations); Secure Boot stays off
 - [ ] UPS cutover: move the USB from drone-03 to drone-04, switch `nut`
       from `dummy-ups` to the live driver, verify `upsc`, then delete the
       k8s `nut` deployment
@@ -301,12 +311,24 @@ succeeds.
 - Cutover mechanics: **decided — wipe minis, rebuild from the staging-proven
   playbooks, inject dumps from `rust/pre-pve`.** No staging→prod image or
   vzdump restore.
+- Node OS: **decided — `proxmox-ve` bootc image** (`kevindurb/bootc`,
+  `ghcr.io/kevindurb/proxmox-ve`) instead of the PVE ISO + apt. Composefs
+  root capped on the NVMe; `local-zfs` pool on the remainder holds guest
+  zvols; no ZFS root. Upgrades are image rebuild → `bootc upgrade`, one
+  node at a time, staging first; `bootc rollback` is the hypervisor-only
+  escape hatch. Install via bootc-generic ISO (`just build-image` in
+  kevindurb/bootc) with a staging blueprint (root SSH key, no password
+  user — not `config.toml`'s `autumn` account). Accepted risks stay from
+  the image README (unstable base, trixie PVE skew, unsigned kernel,
+  rollback scope). Open sub-points: NVMe root size at install time
+  (~150 GiB default); whether image rebuilds stay manual or move into
+  kevindurb/bootc CI before cutover.
 
 ## 7. Status
 
 - Stage 0 (`stage-0-bootstrap` change): implemented, in review (repo + lint CI only; vault secret pending)
 - Stage 1 (`stage-1-drone04` change): in progress
-- Stage 2 (`stage-2-staging-cluster` change): proposed 2026-12-28; blocked on Stage 1
+- Stage 2 (`stage-2-staging-cluster` change): proposed 2026-12-28; blocked on Stage 1. Node OS is the `proxmox-ve` bootc image, not the PVE ISO (see §2/§6); no hardware yet — tasks stay unchecked until the Haswells are available
 - Phases 1–4: not started; Phase 1 begins only after Stage 2 is green
 
 

@@ -11,10 +11,14 @@ serving production throughout; downtime shrinks to the final cutover.
 
 ## What Changes
 
-- **New staging cluster**: `stage-pve-01/02/03` (192.168.42.31-33), PVE on
-  whole-disk ZFS (NVMe), noshared/no-HA, 3-node `pvecm` quorum. Built from
+- **New staging cluster**: `stage-pve-01/02/03` (192.168.42.31-33), installed
+  from the `proxmox-ve` bootc image (`kevindurb/bootc`, published to
+  `ghcr.io/kevindurb/proxmox-ve`) instead of the PVE ISO: composefs root on
+  capped NVMe partition, ZFS retained solely as the `local-zfs` pool for
+  guest zvols, noshared/no-HA, 3-node `pvecm` quorum. Built from
   the same repo and playbooks as production, parameterized by environment
-  (`inventory/staging` + group_vars) — not a copy.
+  (`inventory/staging` + group_vars) — not a copy. Nodes are upgraded by
+  rebuilding the image and `bootc upgrade`, never by apt on the node.
 - **Guests** built with **empty/synthetic data only**, named with a
   `staging-` prefix on the **same tailnet** (`staging-svc-core`,
   `staging-haos`, …). No real data, ever, on staging.
@@ -45,7 +49,12 @@ serving production throughout; downtime shrinks to the final cutover.
 - No k8s contact beyond what Stage 1 already allows; zero production risk
   while staging is built.
 - Ansible inventory/group_vars gain a staging environment; playbooks must
-  be environment-agnostic (hostnames/tags/IPs as variables).
+  be environment-agnostic (hostnames/tags/IPs as variables). Playbooks do
+  not apt-install on PVE nodes; node OS changes flow through image rebuilds.
+- The `kevindurb/bootc` repo becomes a dependency of the migration: the
+  `proxmox-ve` image is the node OS for staging now and production at
+  cutover. Its rebuild cadence and ghcr publish become part of the node
+  lifecycle.
 - Two Tailscale naming registrations on the shared tailnet (`staging-*`).
 - MIGRATION.md gains Stage 2; Phase 2/3 reworded as re-runs of the staging
   procedure; downtime section rewritten.

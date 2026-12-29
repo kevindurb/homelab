@@ -10,9 +10,9 @@ Staging hardware (ex-drone-01/02/03, collected 2026-09-25):
 
 | Node | CPU | RAM | Disk | Notes |
 |---|---|---|---|---|
-| stage-pve-01 | i5-4590 4C/4T | 16 GiB | 480 GB NVMe + 240 GB MX100 | use NVMe only |
-| stage-pve-02 | i5-4590 4C/4T | 24 GiB | 480 GB NVMe + 56 GB OCZ | OCZ too small; NVMe only |
-| stage-pve-03 | i5-4590 4C/4T | 16 GiB | 480 GB NVMe + 954 GB SPCC | use NVMe only |
+| stage-pve-01 | i5-4590 4C/4T | 16 GiB | 480 GB NVMe + 240 GB MX100 | NVMe: composefs root (capped) + `local-zfs` on the remainder; SATA SSD unused |
+| stage-pve-02 | i5-4590 4C/4T | 24 GiB | 480 GB NVMe + 56 GB OCZ | same split; OCZ too small for anything |
+| stage-pve-03 | i5-4590 4C/4T | 16 GiB | 480 GB NVMe + 954 GB SPCC | same split; SPCC unused |
 
 IP plan: stage-pve-01/02/03 → 192.168.42.31/32/33. prod pve-01/02/03 →
 .21/.22/.23 (the old minis). Same `/24`, static via DHCP reservation or
@@ -21,7 +21,8 @@ static config during PVE install.
 ## Goals / Non-Goals
 
 **Goals**
-- A `pvecm` 3-node staging cluster on PVE + ZFS, built entirely from this
+- A `pvecm` 3-node staging cluster on PVE running from the `proxmox-ve`
+  bootc image, built entirely from this
   repo's playbooks with an environment-scoped inventory.
 - Every Phase 3 guest built and validated on staging with the Phase 3
   checklist (responds on tailnet name, pocket-id auth, grafana metrics,
@@ -30,6 +31,8 @@ static config during PVE install.
   → test restore of one guest into staging.
 - The repo's playbooks become environment-agnostic; the prod run at cutover
   is a re-execution.
+- The `proxmox-ve` bootc image is proven as the node OS end-to-end: install,
+  `pvecm`, guests, vzdump, and one `bootc upgrade` + `bootc rollback` cycle.
 
 **Non-Goals**
 - No real k8s data on staging (dumps, restores of real apps, media).
@@ -49,18 +52,35 @@ static config during PVE install.
 2. **Same tailnet, `staging-` hostname prefix.** No second tailnet, no
    policy fork; `tag:gha` and guest tags apply unchanged. Names never
    collide with prod (`staging-jellyfin` vs `jellyfin`).
-3. **Whole-disk ZFS on the NVMe, mirroring prod.** The SATA SSDs are left
-   out of the ZFS pool (mixed-age, unknown wear); they can hold scratch or
-   nothing. ARC cap and KSM-off carry over from the prod design.
-4. **Synthetic data only.** A stateful guest may carry a fixture (a few
+3. **Nodes boot the `proxmox-ve` bootc image, not the PVE ISO.** The image
+   (`containers/proxmox-ve` in `kevindurb/bootc` — bootcrew Debian-unstable
+   bootc base, PVE 9 from the `pve-no-subscription` trixie repo, stock
+   `proxmox-kernel-*-pve`) is published to `ghcr.io/kevindurb/proxmox-ve` and
+   installed from a bootc-generic ISO built by `just build-image` in that
+   repo. Root is composefs on the NVMe, capped (~150 GiB, final call at
+   install time); the remainder of each NVMe becomes the `local-zfs` pool
+   for guest zvols. SATA SSDs stay unused. ARC cap and KSM-off carry over
+   to that pool. Secure Boot stays off (the PVE kernel is unsigned).
+   Rationale: staging is the proving ground for the exact artifact prod
+   will run; node updates become rebuild → `bootc upgrade` (atomic,
+   hypervisor-rollbackable) instead of apt on a mutable root. Replaces the
+   former whole-disk-ZFS-root plan; ZFS is retained only where it pays —
+   guest zvols — not under the hypervisor root.
+4. **The image is the package manager.** Nothing apt-installs on a node at
+   apply time; anything a node needs is added to the image and rolled out
+   with it. Ansible owns `/etc` only (network, sysctl/modprobe, systemd
+   drop-ins). PVE itself is upgraded by rebuilding the image deliberately,
+   staging first. `bootc rollback` is the escape hatch and never touches
+   pmxcfs, zvols, or guest disks.
+5. **Synthetic data only.** A stateful guest may carry a fixture (a few
    rows, two files) if — and only if — that fixture is required to exercise
    its restore/upgrade procedure; otherwise guests stay empty.
-5. **Staging vzdumps count as rehearsal, not backup.** Retention mirrors
+6. **Staging vzdumps count as rehearsal, not backup.** Retention mirrors
    prod so the nightly job and alert path are genuinely tested, but nothing
    on staging is precious; any staging dataset may be destroyed at will.
-6. **Cutover rebuilds, never restores-across-clusters.** Staging and prod
-   are different hardware with different ZFS pool layouts; the durable
-   artifact is the repo, not a disk image.
+7. **Cutover rebuilds, never restores-across-clusters.** Staging and prod
+   are different hardware; the durable artifact is the repo and the image,
+   not a disk image.
 
 ## Risks / Trade-offs
 
@@ -73,6 +93,18 @@ static config during PVE install.
 - [Silent NFS export mismatch] → stage-1-drone04 export list must include
   .31-33 before staging's first vzdump; `showmount` from a staging node is
   the check.
+- [bootc substrate fights PVE] (pmxcfs/corosync on composefs; kernel follows
+  the image, not apt) → staging exists to surface this before prod; upgrade
+  one node at a time; `bootc rollback` is the hypervisor-only escape hatch
+  and never touches cluster state or zvols.
+- [Debian unstable + trixie-PVE skew breaks an image rebuild] → rebuilds are
+  deliberate events (verify `apt-cache policy` in build logs, boot-test
+  before rolling to staging nodes); the accepted-risk list in the image
+  README stays in force until cutover.
+- [Staging ISO baked with the wrong identity] → the bootc repo's
+  `config.toml` injects a personal `autumn` user with a password; the
+  staging ISO uses its own blueprint (root SSH key, no password user),
+  never that file.
 - [Tailnet name confusion during cutover] → cutover checklist renames
   nothing; prod guests register the clean names once k8s services are gone.
 - [Stall: staging never declared "done"] → the exit criterion is the Phase 3
@@ -85,8 +117,13 @@ static config during PVE install.
 
 1. Stage 1 (drone-04) merges, including the NFS export extension to
    192.168.42.31-33.
-2. Wipe and install PVE on stage-pve-01/02/03 (ZFS on NVMe, Secure Boot
-   off); `pvecm` create/add; ARC cap; KSM off.
+2. Publish `ghcr.io/kevindurb/proxmox-ve` (record digest); build the
+   bootc-generic ISO via `just build-image` in `kevindurb/bootc` with a
+   staging blueprint (root SSH key, no password user); boot-test the ISO in
+   QEMU. Wipe and install stage-pve-01/02/03 from USB: Secure Boot off,
+   NVMe root capped (~150 GiB), remainder as `local-zfs` zpool. `pvecm`
+   create/add; one `bootc upgrade` + `bootc rollback` cycle on one node;
+   ARC cap; KSM off; `tailscale up` per node.
 3. Parameterize repo for two environments; lint + `--check` against staging
    inventory.
 4. Build guests in Phase 3 order with the prod playbooks; validate each
@@ -103,7 +140,14 @@ production identity.
 ## Open Questions
 
 - DHCP reservations vs. static config for .31-33 on the LAN — resolve at
-  install time (either is fine; document choice in inventory).
+  install time (either is fine; document choice in inventory). Note the
+  image ships a placeholder `vmbr0` (192.168.100.2/24, no ports) and
+  hostname `pve`; both are set per node at install/first boot.
+- NVMe root size at install time (default ~150 GiB) — confirm it leaves the
+  intended `local-zfs` remainder; adjust freely, the pool is created after.
+- Where image builds live: manual `just build-image` + push vs. CI in
+  `kevindurb/bootc` — fine manually for staging; decide before cutover so
+  prod node upgrades have a repeatable path.
 - Whether staging keeps `staging-` tags distinct in tailnet ACL grants —
   likely unnecessary while names differ and tags match prod semantics;
   confirm during policy PR review.

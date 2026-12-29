@@ -3,15 +3,17 @@
 ## 1. Prereqs (blocked by / parallel to Stage 1)
 
 - [ ] 1.1 stage-1-drone04 merged, including NFS export of `rust/backups/pve` to `192.168.42.21-23,192.168.42.31-33`; `showmount -e` from a staging node succeeds
-- [ ] 1.2 Confirm Secure Boot off + boot order on the three Haswells; confirm no data to preserve on any staging disk (export anything worth keeping *before* wiping)
+- [ ] 1.2 Confirm Secure Boot off + boot order (including NVMe boot on this BIOS generation) on the three Haswells; confirm no data to preserve on any staging disk (export anything worth keeping *before* wiping)
+- [ ] 1.3 Stage the installer: publish `ghcr.io/kevindurb/proxmox-ve` (record the digest); add a staging blueprint to `kevindurb/bootc` (root SSH key, no password user — do NOT reuse `config.toml`'s `autumn` account); build the bootc-generic ISO via `just build-image`; boot-test the ISO in QEMU (install + first boot + `pveversion`) before touching hardware
 
 ## 2. PVE install & cluster
 
-- [ ] 2.1 Install PVE on stage-pve-01/02/03 (whole-disk ZFS on NVMe; SATA SSDs unused for the pool)
-- [ ] 2.2 Static IPs 192.168.42.31-33; hostnames `stage-pve-01..03`
+- [ ] 2.1 Install PVE on stage-pve-01/02/03 from the bootc ISO: composefs root on the NVMe (capped ~150 GiB), remainder of the NVMe as the `local-zfs` zpool; Secure Boot stays off (root is NOT ZFS; ZFS is guest storage only)
+- [ ] 2.2 Static IPs 192.168.42.31-33; hostnames `stage-pve-01..03` (image ships placeholder hostname `pve` and `vmbr0` at 192.168.100.2/24 with no ports — set both per node at install/first boot, enslave the real NIC to vmbr0)
 - [ ] 2.3 `pvecm` create + add; 3-node quorum; no shared storage, no HA
-- [ ] 2.4 ARC cap (`/etc/modprobe.d/zfs.conf`) + KSM disabled on all three
-- [ ] 2.5 Tailscale on all three nodes (`staging-pve-01..03`), tag matching prod node semantics
+- [ ] 2.4 ARC cap (`/etc/modprobe.d/zfs.conf`, applies to the `local-zfs` pool) + KSM disabled on all three
+- [ ] 2.5 Tailscale on all three nodes (ships in the image, `tailscaled` enabled, not enrolled): `tailscale up` with `staging-pve-01..03` hostnames; tag matching prod node semantics
+- [ ] 2.6 Upgrade/rollback smoke test on one node: rebuild the image with a trivial change, `bootc upgrade`, confirm the node boots, rejoins quorum, and guests start; then `bootc rollback` and confirm the previous deployment boots
 
 ## 3. Repo parameterization
 
