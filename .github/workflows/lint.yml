@@ -22,7 +22,7 @@ jobs:
       - name: Install lint tooling
         run: |
           python -m pip install yamllint ansible-lint
-          python -m ansible_core.cli.galaxy collection install ansible.posix
+          ansible-galaxy collection install ansible.posix
 
       # Fails the whole job before anything else if the secret is missing/wrong.
       - name: Vault decrypt check
