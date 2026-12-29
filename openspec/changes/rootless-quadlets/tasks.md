@@ -3,7 +3,7 @@
 - [x] 1.1 `core` user uid/gid 1000 baked into image (fail-fast if 1000 taken)
 - [x] 1.2 subuid/subgid `core:100000:65536`; linger marker baked; verified at boot (`loginctl list-users`)
 - [x] 1.3 Rootless toolchain in image: `shadow-utils`, `passt`, `fuse-overlayfs`, `netavark`, `aardvark-dns`
-- [ ] 1.4 New `guest` image published and pullable (CI run triggered by merge; blocks homelab CI going green)
+- [x] 1.4 New `guest` image published (`sha-ed4d279`, signed) — homelab CI green on it
 
 ## 2. `podman_quadlet` role rework
 
@@ -29,8 +29,8 @@
 
 - [x] 4.1 Fixtures converge unchanged (roles target core via `runuser`; molecule runs as root, which can `runuser`)
 - [x] 4.2 `tests/verify/common.yml` rewritten: linger check, user-instance generator path (`/run/user/1000/.../default.target.wants`), user `systemctl cat`, assertion that system manager does NOT know the quadlet units; unit paths in verify files updated to `/home/core/.config/containers/systemd/`
-- [ ] 4.3 Idempotence gate (second converge `changed=0`) — verify on CI
-- [ ] 4.4 Nested rootless userns on GitHub runners — verify; fallback = VM-based verify job
+- [x] 4.3 Idempotence gate passes — CI molecule legs green (two converge-related flakes fixed: early file ordering + altfiles group merge)
+- [x] 4.4 Nested rootless userns works on GitHub-hosted runners — all 8 molecule legs boot the image and converge green (also reproduced locally on arm64)
 - [x] 4.5 No hardcoded system `systemctl` checks remain (grep-verified); no Makefile entrypoints exist
 
 ## 5. Verification on real-ish systems
@@ -44,5 +44,5 @@
 ## 6. Docs and sequencing
 
 - [x] 6.1 `MIGRATION.md`: rootless core-user note added to target architecture
-- [ ] 6.2 Cross-link `guest-rootless` (bootc); enforce merge order: image published → homelab converges
+- [x] 6.2 Cross-linked `guest-rootless` (bootc); merge order respected: image published first, homelab CI green against it
 - [x] 6.3 Risk register lives in `design.md` (SELinux `:z`, nested CI userns, FCOS packages, omada)
