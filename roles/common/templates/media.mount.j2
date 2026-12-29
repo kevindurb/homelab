@@ -1,0 +1,13 @@
+[Unit]
+Description=NFS media export ({{ nfs_media_server }}:{{ nfs_media_export }})
+After=network-online.target
+Wants=network-online.target
+
+[Mount]
+What={{ nfs_media_server }}:{{ nfs_media_export }}
+Where={{ nfs_media_mount }}
+Type=nfs4
+Options={{ nfs_mount_options }}
+
+[Install]
+WantedBy=multi-user.target

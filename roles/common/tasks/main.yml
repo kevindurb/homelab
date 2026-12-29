@@ -61,18 +61,31 @@
   when: tailscale_enroll | bool
   changed_when: false
 
-- name: Ensure NFS media mount is in fstab
-  ansible.posix.mount:
-    path: "{{ nfs_media_mount }}"
-    src: "{{ nfs_media_server }}:{{ nfs_media_export }}"
-    fstype: nfs4
-    opts: "{{ nfs_mount_options }}"
-    state: mounted
+- name: Install media mount unit
+  ansible.builtin.template:
+    src: media.mount.j2
+    dest: /etc/systemd/system/media.mount
+    mode: "0644"
   when: nfs_media_enabled | bool
 
-- name: Ensure media mount units stay disabled when NFS is disabled
-  ansible.posix.mount:
-    path: "{{ nfs_media_mount }}"
-    state: absent
-    opts: "{{ nfs_mount_options }}"
+- name: Activate media mount
+  ansible.builtin.systemd:
+    name: media.mount
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: nfs_media_enabled | bool
+
+- name: Ensure media mount is absent when disabled
   when: not (nfs_media_enabled | bool)
+  block:
+    - name: Stop and disable media mount
+      ansible.builtin.systemd:
+        name: media.mount
+        enabled: false
+        state: stopped
+      failed_when: false
+    - name: Remove media mount unit
+      ansible.builtin.file:
+        path: /etc/systemd/system/media.mount
+        state: absent

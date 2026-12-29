@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Local converge check: converge a playbook against a throwaway Fedora
 # container with systemd (approximates the CI guest VM without QEMU).
+# No ansible collections required — plain SSH, same as CI.
 # Not a substitute for the CI VM test — macOS/Linux podman quirks apply.
 #
 # Usage: tests/bin/converge-local.sh <playbook> [extra-ansible-args...]
@@ -10,17 +11,35 @@ PLAYBOOK=${1:?usage: converge-local.sh <playbook.yml> [ansible args]}
 shift || true
 IMAGE=${CI_IMAGE:-localhost/guest-localtest}
 NAME="homelab-converge-$$"
-trap 'podman rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
+WORK=$(mktemp -d)
+trap 'podman rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
 
-podman run -d --name "$NAME" --systemd=always --privileged "$IMAGE" /sbin/init >/dev/null
+ssh-keygen -t ed25519 -N '' -f "$WORK/testkey" -q
+podman run -d --name "$NAME" --systemd=always --privileged \
+  -p 127.0.0.1::22 "$IMAGE" /sbin/init >/dev/null
 
-# Wait for systemd to come up inside
-for _ in $(seq 1 30); do
-  if podman exec "$NAME" systemctl is-system-running >/dev/null 2>&1; then break; fi
+# /var (and /root, which lives in /var) only appears once systemd finishes
+# the ostree deployment dance; poll until we can install the key.
+for _ in $(seq 1 45); do
+  if podman exec "$NAME" sh -c 'mkdir -p /root/.ssh && chmod 700 /root/.ssh' \
+     && podman cp "$WORK/testkey.pub" "$NAME":/root/.ssh/authorized_keys \
+     && podman exec "$NAME" chmod 600 /root/.ssh/authorized_keys; then
+    break
+  fi
   sleep 2
 done
 
-INV="$(mktemp -d)/inventory.yml"
+SSH_PORT=$(podman port "$NAME" 22/tcp | head -1 | cut -d: -f2)
+
+for _ in $(seq 1 45); do
+  if ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+       -i "$WORK/testkey" -p "$SSH_PORT" root@127.0.0.1 true 2>/dev/null; then
+    break
+  fi
+  sleep 2
+done
+
+INV="$WORK/inventory.yml"
 cat > "$INV" <<EOF
 # Same group layout as tests/inventory.yml; the container joins every group.
 all:
@@ -36,8 +55,12 @@ all:
     pve_nodes: { hosts: { $NAME: {} } }
   hosts:
     $NAME:
-      ansible_connection: podman
-      ansible_python_interpreter: /usr/bin/python3
+      ansible_connection: ssh
+      ansible_host: 127.0.0.1
+      ansible_port: $SSH_PORT
+      ansible_user: root
+      ansible_ssh_private_key_file: $WORK/testkey
+      ansible_ssh_common_args: "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
 EOF
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -45,8 +68,8 @@ cd "$REPO_ROOT"
 ansible-playbook -i "$INV" "$PLAYBOOK" -e @tests/fixtures/vars.yml "$@"
 
 echo "== second run: expecting changed=0"
-ansible-playbook -i "$INV" "$PLAYBOOK" -e @tests/fixtures/vars.yml "$@" | tee /tmp/converge-recap.$$.log
-if grep -E 'changed=[1-9][0-9]*' /tmp/converge-recap.$$.log; then
+ansible-playbook -i "$INV" "$PLAYBOOK" -e @tests/fixtures/vars.yml "$@" | tee "$WORK/recap.log"
+if grep -E 'changed=[1-9][0-9]*' "$WORK/recap.log"; then
   echo "NOT IDEMPOTENT" >&2
   exit 1
 fi
