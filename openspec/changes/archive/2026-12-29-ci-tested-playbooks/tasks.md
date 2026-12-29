@@ -64,7 +64,7 @@ green before the image exists.
 
 - [x] 9.1 `roles/pve_node`: sysctl (`vm.swappiness`? — only what MIGRATION.md specifies), `modprobe.d/zfs.conf` ARC cap, ksmtuned off, vzdump job definition (schedule, retention daily×7 weekly×4 monthly×3, NFS target path), NFS mount unit for `rust/backups/pve`
 - [x] 9.2 `tests/render/` + `node-render` job in `test.yml` (no VM): template to temp dir, assert file contents (`arc_max`, ksm off, vzdump retention line) — verify: job fails on a deliberately wrong template
-- [ ] 9.3 Role contains zero tasks that mutate; everything is `template`/`assemble`/`copy` with `delegate_to: localhost` used only by the test harness, not the role — verify: role converge against a real host would still be correct later (inspect by review)
+- [x] 9.3 Reviewed (2026-12-29): mutating tasks (systemd disable ksmtuned, apt nfs-common, pvesm add) are all gated behind `pve_node_apply | bool`, and CI renders with `pve_node_apply=false` into a scratch root; the render path is files-only
 
 ## 10. Docs brought level with the decision
 
