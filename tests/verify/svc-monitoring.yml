@@ -1,0 +1,18 @@
+---
+- name: verify svc-monitoring
+  hosts: svc_monitoring
+  become: true
+  vars:
+    verify_units: [prometheus, grafana, alertmanager, gatus]
+    verify_files:
+      - path: /srv/prometheus/prometheus.yml
+        regexp: "192.0.2.11:9100"
+      - path: /srv/grafana/provisioning/datasources/prometheus.yml
+        regexp: "http://prometheus:9090"
+      - path: /srv/alertmanager/alertmanager.yml
+        regexp: "smtp_smarthost: smtp-relay.beaver-cloud.ts.net:25"
+      - path: /srv/gatus/config.yaml
+        regexp: "name: grafana"
+  tasks:
+    - name: Run common verification tasks
+      ansible.builtin.import_tasks: common.yml

@@ -1,0 +1,37 @@
+---
+- name: Create prometheus directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/prometheus
+    - /srv/prometheus/data
+
+- name: Render prometheus.yml
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /srv/prometheus/prometheus.yml
+    mode: "0644"
+  notify: restart prometheus
+
+- name: Render prometheus quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: prometheus
+    quadlet_image: "docker.io/prom/prometheus@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c"
+    quadlet_description: prometheus
+    quadlet_ports: ["9090:9090"]
+    quadlet_volumes:
+      - /srv/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro:z
+      - /srv/prometheus/data:/prometheus:z
+    quadlet_env:
+      TZ: "{{ timezone }}"
+    quadlet_container_extra:
+      - >-
+        Exec=--config.file=/etc/prometheus/prometheus.yml
+        --storage.tsdb.path=/prometheus
+        --storage.tsdb.retention.time=90d
+        --web.enable-lifecycle
+    quadlet_network: homelab

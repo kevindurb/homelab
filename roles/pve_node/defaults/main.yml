@@ -1,0 +1,14 @@
+---
+pve_node_apply: true            # false in CI: render to pve_node_render_root, run no host commands
+pve_node_render_root: "/"       # tests/render sets this to a scratch dir
+
+zfs_arc_max_bytes: 4294967296   # 4 GiB ARC cap on 16-24 GiB nodes
+
+# Backup storage registered in PVE via `pvesm add`. The NFS export is created
+# in stage-1 (drone-04); confirm the export path when it lands.
+pve_backup_storage_name: rust-backups
+pve_backup_nfs_export: /rust/backups/pve
+pve_backup_mountpoint: /mnt/pve/rust-backups
+
+# vzdump schedule/retention (daily x7, weekly x4, monthly x3 — MIGRATION.md)
+pve_backup_schedule: "mon..sun 02:30"

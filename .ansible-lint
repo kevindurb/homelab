@@ -1,5 +1,14 @@
+---
 # ansible-lint configuration. Stage 0: syntax/style only, no host access.
 profile: basic
 exclude_paths:
   - .git/
   - .opencode/
+  - openspec/
+skip_list:
+  # Roles pass quadlet_* vars into the shared podman_quadlet role;
+  # they are intentionally not prefixed with the caller role name.
+  - var-naming[no-role-prefix]
+  # verify plays shell out to systemctl/tailscale to assert process state;
+  # the systemd module's semantics (and side effects) don't fit there.
+  - command-instead-of-module

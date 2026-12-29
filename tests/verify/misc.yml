@@ -1,0 +1,26 @@
+---
+- name: verify omada
+  hosts: omada
+  become: true
+  vars:
+    verify_units: [omada]
+    verify_files:
+      - path: /etc/containers/systemd/omada.container
+        regexp: "omada-controller"
+  tasks:
+    - name: Run common verification tasks
+      ansible.builtin.import_tasks: common.yml
+
+- name: verify drone-04 media automation
+  hosts: nas
+  become: true
+  vars:
+    verify_units: [makemkv]
+    verify_files:
+      - path: /srv/makemkv/hooks/send_email.sh
+        regexp: "smtp-relay.beaver-cloud.ts.net:25"
+      - path: /etc/containers/systemd/makemkv.container
+        regexp: "makemkv"
+  tasks:
+    - name: Run common verification tasks
+      ansible.builtin.import_tasks: common.yml

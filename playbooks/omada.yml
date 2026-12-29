@@ -1,0 +1,11 @@
+---
+# Omada is the LAN controller for the APs; it is deliberately NOT behind
+# Tailscale Services — it needs L2/L3 reachability to the APs on the LAN.
+- name: omada — OC200 controller replacement
+  hosts: omada
+  become: true
+  vars:
+    tailscale_tags: ["tag:infra"]
+  roles:
+    - role: common
+    - role: omada

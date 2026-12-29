@@ -1,0 +1,71 @@
+---
+- name: Create romm data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/romm/library
+    - /srv/romm/assets
+    - /srv/romm/config
+    - /srv/romm/resources
+    - /srv/romm/mariadb
+
+- name: Render romm mariadb quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: romm-mariadb
+    quadlet_image: "docker.io/library/mariadb@sha256:396c449ce655b679f6abca2ecbcf7c2dfe1df233b3f22d83f2db17d5fcd1006c"
+    quadlet_description: romm mariadb
+    quadlet_volumes:
+      - /srv/romm/mariadb:/var/lib/mysql:z
+    quadlet_env:
+      MARIADB_DATABASE: romm
+      MARIADB_USER: romm
+    quadlet_env_extra:
+      - "MARIADB_PASSWORD={{ vault_romm_db_password }}"
+      - "MARIADB_ROOT_PASSWORD={{ vault_romm_db_root_password }}"
+    quadlet_network: homelab
+
+- name: Render romm valkey quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: romm-valkey
+    quadlet_image: "docker.io/valkey/valkey@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d"
+    quadlet_description: romm valkey
+    quadlet_network: homelab
+
+- name: Render romm quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: romm
+    quadlet_image: >-
+      docker.io/rommapp/romm@sha256:2a25d29b01e74189b6d64565a9a71ca4c5bd578a2acf45abdc13477599da7076
+    quadlet_description: romm
+    quadlet_ports: ["8085:8080"]
+    quadlet_volumes:
+      - /srv/romm/library:/romm/library:z
+      - /srv/romm/assets:/romm/assets:z
+      - /srv/romm/config:/romm/config:z
+      - /srv/romm/resources:/romm/resources:z
+    quadlet_env:
+      TZ: "{{ timezone }}"
+      ROMM_BASE_URL: "https://romm.{{ tailnet_domain }}"
+      ROMM_DB_DRIVER: mariadb
+      DB_HOST: romm-mariadb
+      DB_PORT: "3306"
+      DB_NAME: romm
+      DB_USER: romm
+      REDIS_HOST: romm-valkey
+      REDIS_PORT: "6379"
+      SCAN_WORKERS: "4"
+    quadlet_env_extra:
+      - "DB_PASSWD={{ vault_romm_db_password }}"
+      - "ROMM_AUTH_SECRET_KEY={{ vault_romm_auth_secret_key }}"
+    quadlet_after:
+      - romm-mariadb.service
+      - romm-valkey.service
+    quadlet_network: homelab

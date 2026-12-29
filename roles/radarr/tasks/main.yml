@@ -1,0 +1,23 @@
+---
+# radarr — generated; hand-tune below as needed.
+- name: Create data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/arr/radarr
+    - /srv/downloads
+    - /srv/radarr
+
+- name: Render radarr quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: radarr
+    quadlet_image: >-
+      ghcr.io/home-operations/radarr@sha256:1902ad2c08e9bac276ff9a1429af2eaa2f3c635a51f138f1b3eb734995171537
+    quadlet_ports: ["7878:7878"]
+    quadlet_volumes: ["/srv/arr/radarr:/config:z", "/srv/downloads:/downloads:z", "/media:/media:rw"]
+    quadlet_env: { TZ: "{{ timezone }}" }
+    quadlet_network: homelab

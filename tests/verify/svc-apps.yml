@@ -1,0 +1,33 @@
+---
+- name: verify svc-apps
+  hosts: svc_apps
+  become: true
+  vars:
+    verify_units:
+      - homer
+      - golink
+      - linkding
+      - miniflux-postgres
+      - miniflux
+      - mealie
+      - calibre-web
+      - calibre
+      - kiwix
+      - dufs
+      - syncthing
+      - romm-mariadb
+      - romm-valkey
+      - romm
+      - scrypted
+    verify_files:
+      - path: /srv/homer/assets/config.yml
+        regexp: "Beaver Cloud"
+      - path: /etc/containers/env/mealie.env
+        regexp: 'OIDC_CLIENT_ID="ci-dummy-mealie-oidc-id"'
+      - path: /etc/containers/env/romm.env
+        regexp: "ROMM_BASE_URL="
+      - path: /etc/containers/env/miniflux.env
+        regexp: 'BASE_URL="https://miniflux'
+  tasks:
+    - name: Run common verification tasks
+      ansible.builtin.import_tasks: common.yml

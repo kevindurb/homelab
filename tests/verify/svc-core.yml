@@ -1,0 +1,18 @@
+---
+- name: verify svc-core
+  hosts: svc_core
+  become: true
+  vars:
+    verify_units: [pocket-id, smtp-relay]
+    verify_files:
+      - path: /etc/containers/systemd/pocket-id.container
+        regexp: "ghcr.io/pocket-id/pocket-id"
+      - path: /etc/containers/env/pocket-id.env
+        regexp: 'ENCRYPTION_KEY=ci-dummy-'
+      - path: /srv/smtp-relay/maddy.conf
+        regexp: "targets tls://{env:SMTP_RELAY_SERVER}"
+      - path: /etc/containers/env/smtp-relay.env
+        regexp: 'SMTP_RELAY_USERNAME=ci-dummy-'
+  tasks:
+    - name: Run common verification tasks
+      ansible.builtin.import_tasks: common.yml

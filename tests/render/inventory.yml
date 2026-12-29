@@ -1,0 +1,6 @@
+---
+# Local/CI inventory for the render test: no groups, no group_vars, no vault.
+all:
+  hosts:
+    localhost:
+      ansible_connection: local

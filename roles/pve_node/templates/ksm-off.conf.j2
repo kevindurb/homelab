@@ -1,0 +1,2 @@
+# Disable kernel samepage merging at boot (tmpfiles runs before/without ksmtuned).
+w /sys/kernel/mm/ksm/run - - - - 0

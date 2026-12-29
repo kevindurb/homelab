@@ -2,8 +2,13 @@
 
 Replaces the current Kubernetes cluster (3x EliteDesk minis as workers, 3x
 Mac minis as control plane, drone-04 as storage/NFS) with three Proxmox VE
-nodes on the minis, running everything else as LXC/VM guests. drone-04 stays
+nodes on the minis, running everything else as guests. drone-04 stays
 as the NAS. The old k8s repo is archived; this repo is the successor.
+
+Guest OS decision (2026-12): service guests boot the `ghcr.io/kevindurb/guest`
+Fedora-bootc image (see `kevindurb/bootc` change `guest-image`) — each guest
+is a VM booted from that image, configured by this repo's Ansible. HAOS
+remains a VM appliance. LXC is no longer used for guests.
 
 Status per phase is tracked in §7.
 
@@ -32,19 +37,20 @@ else hangs off.
 
 ```
 pve-01 (PVE node, 192.168.42.21)       pve-02 (PVE node, 192.168.42.22)
-├── svc-core        LXC                  ├── haos        VM (HAOS qcow2)
-│    pocket-id (OIDC), smtp-relay        │    Zigbee dongle USB passthrough
-├── svc-apps        LXC                  │    HA add-ons: mosquitto,
-│    homer, golink, linkding, miniflux, │    zigbee2mqtt, tailscale
-│    mealie, calibre(-web), kiwix,      └── media       LXC
-│    dufs, syncthing, romm, scrypted         jellyfin (VAAPI, /dev/dri)
-├── svc-monitoring  LXC                    │    navidrome
-│    prometheus, grafana,                  │    audiobookshelf
-│    alertmanager, gatus                   ├── omada (LXC, 1 vCPU, static LAN IP)
+├── svc-core        VM  (pocket-id,      ├── haos        VM (HAOS qcow2)
+│    smtp-relay)                         │    Zigbee dongle USB passthrough
+├── svc-apps        VM                  │    HA add-ons: mosquitto,
+│    homer, golink, linkding,          │    zigbee2mqtt, tailscale
+│    miniflux, mealie, calibre(-web),  │    media        VM
+│    kiwix, dufs, syncthing, romm,     │    jellyfin (VAAPI, /dev/dri),
+│    scrypted                           │    navidrome, audiobookshelf
+├── svc-monitoring  VM                  ├── omada (VM, host network, static LAN IP)
+│    prometheus, grafana,
+│    alertmanager, gatus
 
 pve-03 (PVE node, 192.168.42.23)
-├── immich          LXC   (postgres + redis + machine-learning)
-└── svc-arr         LXC   (sonarr, radarr, prowlarr, bazarr,
+├── immich          VM    (postgres + redis + machine-learning)
+└── svc-arr         VM    (sonarr, radarr, prowlarr, bazarr,
                            qbittorrent, seerr)
 
 drone-04 (unchanged role): Fedora CoreOS, bare metal
@@ -66,10 +72,14 @@ Notes:
   `rust/pre-pve` until that's deleted post-soak, then from vzdump archives.
 - **No Kubernetes anywhere.** All guests get systemd + quadlets; config comes
   from this repo via Ansible.
-- **Guest type:** LXC except `haos` (VM, HAOS appliance). HAOS is the only
-  thing that must be a VM (USB passthrough of the Zigbee stick; HA add-ons).
-- **Jellyfin** keeps hardware transcode via `/dev/dri` bind-mounted into the
-  media LXC (same Vega 11 as today, no passthrough gymnastics).
+- **Guest type:** one bootc VM per guest for everything, including HAOS
+  (which stays an HAOS appliance image). Guests boot
+  `ghcr.io/kevindurb/guest` (fedora-bootc + tailscale + podman + cloud-init);
+  PVE clones the image per guest and cloud-init provides identity (hostname,
+  SSH key). No LXCs anywhere; Ansible configures, never installs packages
+  (the image owns packages).
+- **Jellyfin** keeps hardware transcode via `/dev/dri` passed through to the
+  media VM (same Vega 11 as today, no other passthrough gymnastics).
 - **Monitoring** replaces the old kube-prometheus stack: node_exporter on all
   four machines, scraped by in-guest prometheus; alertmanager → smtp-relay
   (svc-core) → email. healthchecks.io (hosted) is reached directly from each
@@ -77,6 +87,37 @@ Notes:
   is gone.
 - **UPS**: nut runs on drone-04 (UPS USB moves there), exposing nut
   metrics to prometheus via nut_exporter.
+
+
+### Service discovery: Tailscale Services
+
+Every app is a Tailscale Service: `<app>.beaver-cloud.ts.net`, HTTPS on 443
+(or raw TCP for smtp-relay and syncthing-sync). No port numbers anywhere,
+same DNS shape as the old k8s ingress. Each guest enrolls with a category
+tag (`tag:idp` / `tag:apps` / `tag:media` / `tag:monitoring` / `tag:infra`)
+and advertises its services with `tailscale serve --service=svc:<name>`.
+
+Services are defined in the admin console (Services page); the tailnet
+policy (`tailscale/policy.hujson`) auto-approves guest tags and grants
+access (app users → app services, media users → media services, etc.).
+Defining a service = one console action; grants flow through normal PRs.
+Service → host mapping:
+
+| Service | Host | Local port | Tag |
+|---|---|---|---|
+| `idp` | svc-core | 1411 | `tag:idp` |
+| `smtp-relay` | svc-core | 25 (tcp) | `tag:idp` |
+| `grafana` `prometheus` `alertmanager` `gatus` | svc-monitoring | 3000/9090/9093/8080 | `tag:monitoring` |
+| `jellyfin` `navidrome` `audiobookshelf` | media | 8096/4533/13378 | `tag:media` |
+| `sonarr` `radarr` `prowlarr` `bazarr` `qbittorrent` `seerr` | svc-arr | 8989/7878/9696/6767/8080/5055 | `tag:apps` |
+| `immich` | immich | 2283 | `tag:media` |
+| `homer` `golink` `linkding` `miniflux` `mealie` `calibre-web` `calibre` `kiwix` `dufs` `syncthing` `romm` `scrypted` | svc-apps | 8081/8082/9090/8080/9000/8083/8086/8084/5000/8384/8085/11080 | `tag:apps` |
+| `syncthing-sync` | svc-apps | 22000 (tcp) | `tag:apps` |
+
+Monitoring services (`grafana`, `prometheus`, `alertmanager`, `gatus`)
+are reachable only by `group:admins` via policy — no app-user grant covers
+`tag:monitoring`. The service definition itself doesn't gate anything;
+grants do.
 
 ## 2. Storage and backups
 
@@ -99,7 +140,7 @@ Notes:
   Retention: daily×7, weekly×4, monthly×3. Alert on backup failure. The
   staging cluster runs the same job against the same export for as long as
   it exists — a rehearsal of the job and restore path, not a second backup.
-- **Immich**: vzdump of the LXC is crash-consistent (WAL replay covers it);
+- **Immich**: vzdump of the VM is crash-consistent (WAL replay covers it);
   add a `pg_dump` sidecar into rust for a logical second copy. Immich's media
   library (`/media/immich`, ~318 GiB) is *not* backed up anywhere today and
   doesn't change.
@@ -118,6 +159,9 @@ Everything is applied by GitHub Actions; nothing is edited on the hosts.
   lint.yml     ansible-lint + yamllint + ansible-playbook --syntax-check
   apply.yml    PR: tailscale join → `ansible-playbook --check --diff`
                push to main: tailscale join → full apply (concurrency-limited)
+  test.yml     PR + main + weekly: boot ghcr.io/kevindurb/guest in QEMU,
+               converge playbooks over SSH, assert units render and the
+               second converge is idempotent; node roles are render-checked
   drift.yml    weekly `--check --diff`; opens/updates an issue on any drift
 ```
 
@@ -240,8 +284,11 @@ enumeration), not in the playbooks.
 - [ ] Export/record: rust NFS mount for `/media` ready for guests
 
 ### Phase 3 — guests (restore order)
-Each guest: create LXC/VM → base OS → tailscale (tag) → tailscale serve
-route(s) → packages → quadlets/config from this repo → restore data.
+Each guest: `bootc install` the `ghcr.io/kevindurb/guest` image to a fresh
+VM disk (or clone a template VM) → cloud-init seed (hostname, SSH key) →
+boot → Ansible from this repo (tailscale services + quadlets + config) →
+restore data → vzdump baseline. Guest OS and packages come from the image;
+Ansible owns configuration only.
 This is the same procedure Stage 2 validated, run with production data:
 payloads come from the `rust/pre-pve` dumps; staging carried empty or
 synthetic data only.
@@ -295,8 +342,8 @@ succeeds.
 - ansible-vault vs bws at apply time: **decided — ansible-vault**, with
   `ANSIBLE_VAULT_PASSWORD` as the only GitHub secret.
 - `omada` node placement (pve-02 assumed; any node works).
-- Immich restore mechanics: LXC restore vs fresh install + pg_dump restore —
-  decide at restore time based on LXC backup fidelity test.
+- Immich restore mechanics: VM restore vs fresh install + pg_dump restore —
+  decide at restore time based on VM backup fidelity test.
 - Unimatrix minis: shelve vs partial reuse (e.g., as an off-site PBS box is
   *not* preferred — see above; PBS lives at a friend's).
 - Hostnames: **decided — `pve-01..03`** (staging twins `stage-pve-01..03`
@@ -327,6 +374,10 @@ succeeds.
 ## 7. Status
 
 - Stage 0 (`stage-0-bootstrap` change): implemented, in review (repo + lint CI only; vault secret pending)
+- `ci-tested-playbooks` change: in progress — full Phase 3 playbook tree written,
+  plus `test.yml` (boots `ghcr.io/kevindurb/guest` per matrix leg, converges,
+  asserts, idempotence gate). Blocked on Stage 1 merge order indirectly; CI
+  becomes a merge gate once the guest image publishes
 - Stage 1 (`stage-1-drone04` change): in progress
 - Stage 2 (`stage-2-staging-cluster` change): proposed 2026-12-28; blocked on Stage 1. Node OS is the `proxmox-ve` bootc image, not the PVE ISO (see §2/§6); no hardware yet — tasks stay unchecked until the Haswells are available
 - Phases 1–4: not started; Phase 1 begins only after Stage 2 is green

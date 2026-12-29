@@ -1,0 +1,43 @@
+---
+- name: Create grafana directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/grafana
+    - /srv/grafana/data
+    - /srv/grafana/provisioning/datasources
+    - /srv/grafana/provisioning/dashboards
+
+- name: Render prometheus datasource provisioning
+  ansible.builtin.template:
+    src: provisioning/datasources/prometheus.yml.j2
+    dest: /srv/grafana/provisioning/datasources/prometheus.yml
+    mode: "0644"
+  notify: restart grafana
+
+- name: Render dashboard provider
+  ansible.builtin.template:
+    src: provisioning/dashboards/provider.yml.j2
+    dest: /srv/grafana/provisioning/dashboards/provider.yml
+    mode: "0644"
+  notify: restart grafana
+
+- name: Render grafana quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: grafana
+    quadlet_image: "docker.io/grafana/grafana@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7"
+    quadlet_description: Grafana
+    quadlet_ports: ["3000:3000"]
+    quadlet_volumes:
+      - /srv/grafana/data:/var/lib/grafana:z
+      - /srv/grafana/provisioning:/etc/grafana/provisioning:ro:z
+    quadlet_env:
+      TZ: "{{ timezone }}"
+      GF_SECURITY_ADMIN_PASSWORD: "{{ vault_grafana_admin_password }}"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    quadlet_network: homelab

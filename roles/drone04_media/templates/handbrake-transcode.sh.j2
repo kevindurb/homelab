@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Transcode one file from /media into /media/transcoded, mirroring the old
+# k8s \`just transcode <input>\` flow: defaults to the 2160p HEVC preset used
+# for rips. Usage: handbrake-transcode "Movies/Title/file.mkv"
+set -euo pipefail
+
+input="${1:?usage: handbrake-transcode <path-relative-to-/media>}"
+preset="${2:-Super HQ 2160p60 4K HEVC Surround}"
+output="transcoded/${input%.*}.mp4"
+
+if [ ! -f "/media/${input}" ]; then
+  echo "no such file: /media/${input}" >&2
+  exit 1
+fi
+
+mkdir -p "/media/$(dirname "$output")"
+
+exec podman run --rm \
+  -v /media:/media:rw \
+  ghcr.io/kevindurb/handbrake-cli:latest \
+  sh -c "HandBrakeCLI -i '/media/${input}' -o '/media/${output}' --preset '${preset}'"

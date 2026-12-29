@@ -1,0 +1,22 @@
+---
+# prowlarr — generated; hand-tune below as needed.
+- name: Create data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/arr/prowlarr
+    - /srv/prowlarr
+
+- name: Render prowlarr quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: prowlarr
+    quadlet_image: >-
+      ghcr.io/home-operations/prowlarr@sha256:fcf7498692f97698ea8b8f7078a0f81120a16e7354e4c232b5e3810e3e783dff
+    quadlet_ports: ["9696:9696"]
+    quadlet_volumes: ["/srv/arr/prowlarr:/config:z"]
+    quadlet_env: { TZ: "{{ timezone }}" }
+    quadlet_network: homelab

@@ -1,0 +1,21 @@
+---
+- name: svc-arr — sonarr, radarr, prowlarr, bazarr, qbittorrent, seerr
+  hosts: svc_arr
+  become: true
+  vars:
+    tailscale_tags: ["tag:apps"]
+    tailscale_services:
+      - { name: sonarr, port: 8989 }
+      - { name: radarr, port: 7878 }
+      - { name: prowlarr, port: 9696 }
+      - { name: bazarr, port: 6767 }
+      - { name: qbittorrent, port: 8080 }
+      - { name: seerr, port: 5055 }
+  roles:
+    - role: common
+    - role: sonarr
+    - role: radarr
+    - role: prowlarr
+    - role: bazarr
+    - role: qbittorrent
+    - role: seerr

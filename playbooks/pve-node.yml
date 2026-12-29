@@ -1,0 +1,8 @@
+---
+# Hypervisor-only tasks: ARC cap, KSM off, vzdump job. Renders fully in CI
+# with -e pve_node_apply=false -e pve_node_render_root=/tmp/render.
+- name: pve node base
+  hosts: pve_nodes
+  become: true
+  roles:
+    - role: pve_node

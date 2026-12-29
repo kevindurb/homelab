@@ -1,0 +1,22 @@
+---
+# bazarr — generated; hand-tune below as needed.
+- name: Create data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/arr/bazarr
+    - /srv/bazarr
+
+- name: Render bazarr quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: bazarr
+    quadlet_image: >-
+      ghcr.io/home-operations/bazarr@sha256:5afbb62d26aab61e98f0e238176d0d0e06618c17f48e02a7c201262de2bfe1a9
+    quadlet_ports: ["6767:6767"]
+    quadlet_volumes: ["/srv/arr/bazarr:/config:z", "/media:/media:rw"]
+    quadlet_env: { TZ: "{{ timezone }}" }
+    quadlet_network: homelab

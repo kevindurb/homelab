@@ -1,0 +1,8 @@
+---
+# drone-04: makemkv + handbrake transcode helper. drone-04 is already on the
+# tailnet (pre-existing), so no common/enroll here.
+- name: drone-04 media automation
+  hosts: nas
+  become: true
+  roles:
+    - role: drone04_media

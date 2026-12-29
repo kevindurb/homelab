@@ -1,0 +1,28 @@
+---
+# audiobookshelf — generated; hand-tune below as needed.
+- name: Create data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/audiobookshelf
+    - /srv/audiobookshelf/config
+    - /srv/audiobookshelf/metadata
+
+- name: Render audiobookshelf quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: audiobookshelf
+    quadlet_image: >-
+      ghcr.io/advplyr/audiobookshelf@sha256:75bb72d40f0bc36791f24c3a1aef95cd4ddab3e1e39ad5eab9ea4fca91a9ef69
+    quadlet_ports: ["13378:80"]
+    quadlet_volumes:
+      - /srv/audiobookshelf/config:/config:z
+      - /srv/audiobookshelf/metadata:/metadata:z
+      - /media/audiobooks:/audiobooks:ro
+      - /media/books:/books:ro
+      - /media/podcasts:/podcasts:ro
+    quadlet_env: { TZ: "{{ timezone }}" }
+    quadlet_network: homelab

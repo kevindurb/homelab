@@ -1,0 +1,34 @@
+---
+- name: Create linkding data directory
+  ansible.builtin.file:
+    path: /srv/linkding
+    state: directory
+    mode: "0755"
+
+- name: Render linkding quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: linkding
+    quadlet_image: >-
+      ghcr.io/sissbruecker/linkding@sha256:e35cb50e0581178f245125ffaa909c565416c94c9f22ace305a7d234a4345522
+    quadlet_description: linkding
+    quadlet_ports: ["9090:9090"]
+    quadlet_volumes:
+      - /srv/linkding:/etc/linkding/data:z
+    quadlet_env:
+      TZ: "{{ timezone }}"
+      LD_ENABLE_OIDC: "1"
+      LD_DISABLE_LOGIN_FORM: "1"
+      OIDC_OP_AUTHORIZATION_ENDPOINT: "https://idp.{{ tailnet_domain }}/authorize"
+      OIDC_OP_TOKEN_ENDPOINT: "https://idp.{{ tailnet_domain }}/api/oidc/token"
+      OIDC_OP_USER_ENDPOINT: "https://idp.{{ tailnet_domain }}/api/oidc/userinfo"
+      OIDC_OP_JWKS_ENDPOINT: "https://idp.{{ tailnet_domain }}/.well-known/jwks.json"
+    # NOTE: the exact env var names for the OIDC client credentials are not
+    # confirmed against linkding docs; source of truth was the k8s
+    # `linkding-oidc` Bitwarden secret (delivered via secretRef as envFrom).
+    # Verify key names at apply time and align vault_* names if different.
+    quadlet_env_extra:
+      - "OIDC_RP_CLIENT_ID={{ vault_linkding_oidc_client_id }}"
+      - "OIDC_RP_CLIENT_SECRET={{ vault_linkding_oidc_client_secret }}"
+    quadlet_network: homelab

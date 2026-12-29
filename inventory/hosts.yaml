@@ -1,31 +1,73 @@
 ---
 # Homelab inventory.
 #
-# Stage 0: NOTHING here is contacted. Hosts are enumerated now so Stage 1+
-# does not reshuffle files, but every entry is unapplied until its stage.
-# Facts below (IPs, users) come from planning notes, NOT from a live host;
-# Stage 1 must re-verify every fact before first apply (see MIGRATION.md).
+# Nodes and guests share one tailnet; hostnames resolve via MagicDNS.
+# SSH user is deliberately unset — it's decided per host class at first
+# contact (stage 1 / stage 2), never assumed here.
 #
-# ansible_user: intentionally unset. The login user is decided per host in
-# the stage that first contacts it, not assumed here.
+# IPs under nodes are the documented staged addresses, not verified facts
+# until the stage that first contacts each host (see MIGRATION.md).
 
 all:
   children:
     pve_nodes:
       hosts:
-        drone-01:
+        pve-01:
           ansible_host: 192.168.42.21
           # LIVE FROM: Phase 2 (PVE install). Not contacted before then.
-        drone-02:
+        pve-02:
           ansible_host: 192.168.42.22
           # LIVE FROM: Phase 2 (PVE install). Not contacted before then.
-        drone-03:
+        pve-03:
           ansible_host: 192.168.42.23
           # LIVE FROM: Phase 2 (PVE install). Not contacted before then.
+
     nas:
       hosts:
         drone-04:
           ansible_host: 192.168.42.24
           # LIVE FROM: Stage 1 (first contact). Not contacted before then.
-          # IP inferred from the 192.168.42.21-24 range in MIGRATION.md;
-          # verify in Stage 1 before first apply.
+
+    # Guest VMs (bootc image, see openspec change ci-tested-playbooks).
+    # LIVE FROM: Stage 2 / Phase 3. Not contacted before then.
+    guests:
+      children:
+        svc_core:
+          hosts:
+            svc-core:
+              ansible_host: svc-core.beaver-cloud.ts.net
+        svc_monitoring:
+          hosts:
+            svc-monitoring:
+              ansible_host: svc-monitoring.beaver-cloud.ts.net
+        media:
+          hosts:
+            media:
+              ansible_host: media.beaver-cloud.ts.net
+        svc_arr:
+          hosts:
+            svc-arr:
+              ansible_host: svc-arr.beaver-cloud.ts.net
+        immich:
+          hosts:
+            immich:
+              ansible_host: immich.beaver-cloud.ts.net
+        svc_apps:
+          hosts:
+            svc-apps:
+              ansible_host: svc-apps.beaver-cloud.ts.net
+        omada:
+          hosts:
+            omada:
+              ansible_host: omada.beaver-cloud.ts.net
+
+    staging:
+      hosts:
+        stage-pve-01:
+          ansible_host: 192.168.42.31
+        stage-pve-02:
+          ansible_host: 192.168.42.32
+        stage-pve-03:
+          ansible_host: 192.168.42.33
+      # NOTE: staging guests (staging-<name>.beaver-cloud.ts.net) are added
+      # per-stage in stage-2-staging-cluster, not here.

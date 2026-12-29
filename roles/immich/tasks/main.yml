@@ -1,0 +1,89 @@
+---
+# Immich v4 stack: server + machine-learning + Postgres(vectorchord) + valkey.
+# The DB and valkey are only reachable on the internal podman network.
+# Media library lives on the NFS export at /media/immich (not backed up).
+
+- name: Create immich directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/immich/postgres
+    - /srv/immich/ml-cache
+
+- name: Render immich postgres quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: immich-postgres
+    quadlet_image: >-
+      ghcr.io/immich-app/postgres@sha256:79b95b795f0911e95ffa4d092a2162c4d81a984d5629bc8f786afe0bc0657671
+    quadlet_description: immich postgres (vectorchord)
+    quadlet_volumes:
+      - /srv/immich/postgres:/var/lib/postgresql/data:z
+    quadlet_env:
+      TZ: "{{ timezone }}"
+      POSTGRES_USER: immich
+      POSTGRES_DB: immich
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+      DB_STORAGE_TYPE: SSD
+    quadlet_env_extra:
+      - "POSTGRES_PASSWORD={{ vault_immich_db_password }}"
+    quadlet_container_extra:
+      - "ShmSize=128m"
+    quadlet_network: homelab
+
+- name: Render valkey quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: immich-valkey
+    quadlet_image: "docker.io/valkey/valkey:9"
+    quadlet_description: immich valkey (redis-compatible queue)
+    quadlet_network: homelab
+
+- name: Render machine-learning quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: immich-machine-learning
+    quadlet_image: >-
+      ghcr.io/immich-app/immich-machine-learning@sha256:a8a8c972335745250e80b45d4bbaa5f011c3d66f17729f4ecb0ce9147d07525d
+    quadlet_description: immich machine learning
+    quadlet_volumes:
+      - /srv/immich/ml-cache:/cache:z
+    quadlet_env:
+      TZ: "{{ timezone }}"
+      MACHINE_LEARNING_CACHE_FOLDER: /cache
+      TRANSFORMERS_CACHE: /cache
+      HF_XET_CACHE: /cache/huggingface-xet
+      MPLCONFIGDIR: /cache/matplotlib-config
+    quadlet_network: homelab
+
+- name: Render immich server quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: immich-server
+    quadlet_image: >-
+      ghcr.io/immich-app/immich-server@sha256:28d427a66d98fd2812211fb596639eab213d3450472b458601cf8de8d2e81440
+    quadlet_description: immich server
+    quadlet_ports: ["2283:2283"]
+    quadlet_volumes:
+      - "{{ immich_media_path }}:/data"
+    quadlet_env:
+      TZ: "{{ timezone }}"
+      DB_HOSTNAME: immich-postgres
+      DB_USERNAME: immich
+      DB_DATABASE_NAME: immich
+      DB_VECTOR_EXTENSION: vectorchord
+      REDIS_HOSTNAME: immich-valkey
+      IMMICH_MACHINE_LEARNING_URL: http://immich-machine-learning:3003
+    quadlet_env_extra:
+      - "DB_PASSWORD={{ vault_immich_db_password }}"
+    quadlet_after:
+      - immich-postgres.service
+      - immich-valkey.service
+      - immich-machine-learning.service
+    quadlet_network: homelab

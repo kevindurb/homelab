@@ -1,0 +1,17 @@
+---
+- name: svc-monitoring — prometheus, grafana, alertmanager, gatus
+  hosts: svc_monitoring
+  become: true
+  vars:
+    tailscale_tags: ["tag:monitoring"]
+    tailscale_services:
+      - { name: prometheus, port: 9090 }
+      - { name: grafana, port: 3000 }
+      - { name: alertmanager, port: 9093 }
+      - { name: gatus, port: 8080 }
+  roles:
+    - role: common
+    - role: prometheus
+    - role: grafana
+    - role: alertmanager
+    - role: gatus

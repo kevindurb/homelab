@@ -1,6 +1,78 @@
 ---
-# Baseline for every host. Stage 0: intentionally a no-op.
-# Real baseline tasks land in the stage that first contacts each host class.
-- name: Common baseline placeholder
-  ansible.builtin.debug:
-    msg: "common: no tasks yet (Stage 0 — no host is contacted)"
+# Baseline for every guest: timezone, directories, tailscale enrollment,
+# Tailscale Services advertisement, optional NFS media mount.
+
+- name: Set system timezone
+  ansible.builtin.copy:
+    dest: /etc/timezone
+    content: "{{ timezone }}\n"
+    mode: "0644"
+
+- name: Ensure /var/srv exists (image may only ship the /srv -> /var/srv symlink)
+  ansible.builtin.file:
+    path: /var/srv
+    state: directory
+    mode: "0755"
+
+- name: Link /etc/localtime
+  ansible.builtin.file:
+    src: "/usr/share/zoneinfo/{{ timezone }}"
+    dest: /etc/localtime
+    state: link
+    force: true
+
+- name: Check whether tailscaled is already enrolled
+  ansible.builtin.command: "{{ tailscale_bin | default('tailscale') }} status --json"
+  register: ts_status
+  changed_when: false
+  failed_when: false
+
+- name: Enroll in tailnet
+  ansible.builtin.command:
+    argv: >-
+      {{ [tailscale_bin | default('tailscale'), 'up', '--ssh', '--hostname=' + inventory_hostname]
+         + (['--advertise-tags=' + tailscale_tags | join(',')] if tailscale_tags else []) }}
+  when:
+    - tailscale_enroll | bool
+    - ts_status.rc != 0 or (ts_status.stdout | from_json).BackendState | default('NeedsLogin') != 'Running'
+  changed_when: true
+
+- name: Advertise HTTPS services on the tailnet
+  ansible.builtin.command:
+    argv:
+      - "{{ tailscale_bin | default('tailscale') }}"
+      - serve
+      - "--service=svc:{{ item.name }}"
+      - "--https=443"
+      - "http://127.0.0.1:{{ item.port }}"
+  loop: "{{ tailscale_services | default([]) }}"
+  when: tailscale_enroll | bool
+  changed_when: false # serve state lives in tailscaled, not git; applied idempotently at converge
+
+- name: Advertise raw TCP services on the tailnet
+  ansible.builtin.command:
+    argv:
+      - "{{ tailscale_bin | default('tailscale') }}"
+      - serve
+      - "--service=svc:{{ item.name }}"
+      - "--tcp={{ item.port }}"
+      - "tcp://127.0.0.1:{{ item.port }}"
+  loop: "{{ tailscale_tcp_services | default([]) }}"
+  when: tailscale_enroll | bool
+  changed_when: false
+
+- name: Ensure NFS media mount is in fstab
+  ansible.builtin.mount:
+    path: "{{ nfs_media_mount }}"
+    src: "{{ nfs_media_server }}:{{ nfs_media_export }}"
+    fstype: nfs4
+    opts: "{{ nfs_mount_options }}"
+    state: mounted
+  when: nfs_media_enabled | bool
+
+- name: Ensure media mount units stay disabled when NFS is disabled
+  ansible.builtin.mount:
+    path: "{{ nfs_media_mount }}"
+    state: absent
+    opts: "{{ nfs_mount_options }}"
+  when: not (nfs_media_enabled | bool)

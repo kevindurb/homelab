@@ -1,0 +1,39 @@
+---
+# maddy-based SMTP relay: accepts unauthenticated mail from the tailnet,
+# relays out via Fastmail SMTPS with credentials from vault.
+- name: Create smtp-relay directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/smtp-relay
+    - /srv/smtp-relay/cache
+
+- name: Render maddy config
+  ansible.builtin.template:
+    src: maddy.conf.j2
+    dest: /srv/smtp-relay/maddy.conf
+    mode: "0644"
+  notify: restart smtp-relay
+
+- name: Render smtp-relay quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: smtp-relay
+    quadlet_image: "ghcr.io/foxcpp/maddy@sha256:f2396d08bad7cc3e2ec76422530a6310644ac03d435093991150486a791b08a2"
+    quadlet_description: maddy SMTP relay
+    quadlet_ports: ["25:25"]
+    quadlet_volumes:
+      - /srv/smtp-relay/maddy.conf:/data/maddy.conf:ro,z
+      - /srv/smtp-relay/cache:/cache:z
+    quadlet_env:
+      TZ: "{{ timezone }}"
+      SMTP_RELAY_SMTP_PORT: "25"
+      SMTP_RELAY_METRICS_PORT: "9099"
+      SMTP_RELAY_SERVER: "{{ smtp_relay_server }}:{{ smtp_relay_port }}"
+    quadlet_env_extra:
+      - "SMTP_RELAY_USERNAME={{ vault_smtp_username }}"
+      - "SMTP_RELAY_PASSWORD={{ vault_smtp_password }}"
+    quadlet_network: homelab

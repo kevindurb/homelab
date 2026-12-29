@@ -1,0 +1,61 @@
+---
+- name: Ensure quadlet and env directories exist
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /etc/containers/systemd, mode: "0755" }
+    - { path: /etc/containers/env, mode: "0750" }
+
+- name: Ensure podman network exists
+  ansible.builtin.command:
+    cmd: podman network exists {{ quadlet_network }}
+  register: quadlet_net_check
+  changed_when: false
+  failed_when: false
+  when: quadlet_network not in ["", "host", "none"]
+
+- name: Create podman network
+  ansible.builtin.command:
+    cmd: podman network create {{ quadlet_network }}
+  when:
+    - quadlet_network not in ["", "host", "none"]
+    - quadlet_net_check.rc | default(1) != 0
+  changed_when: true
+
+- name: Render environment file
+  ansible.builtin.template:
+    src: env.j2
+    dest: "/etc/containers/env/{{ quadlet_unit }}.env"
+    owner: root
+    group: root
+    mode: "0600"
+  when: quadlet_env_file or (quadlet_env | length > 0) or (quadlet_env_extra | length > 0)
+  notify: "restart {{ quadlet_unit }}"
+
+- name: Render quadlet unit
+  ansible.builtin.template:
+    src: quadlet.container.j2
+    dest: "/etc/containers/systemd/{{ quadlet_unit }}.container"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "restart {{ quadlet_unit }}"
+
+- name: Reload systemd so the quadlet generator materialises the unit
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+# Quadlet units are 'generated' and cannot be enabled with systemctl enable.
+# The generator links them into multi-user.target.wants at every daemon-reload
+# (from the [Install] section of the .container file), which is what starts
+# them at boot. No enable step exists by design.
+
+- name: Start unit when autostart is enabled
+  ansible.builtin.systemd:
+    name: "{{ quadlet_unit }}.service"
+    state: started
+  when: quadlet_autostart

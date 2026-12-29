@@ -1,0 +1,21 @@
+---
+# calibre-web — generated; hand-tune below as needed.
+- name: Create data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/calibre-web
+
+- name: Render calibre-web quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: calibre-web
+    quadlet_image: >-
+      lscr.io/linuxserver/calibre-web@sha256:116efb31d67d1b46481fd3e4365ef7ae65fea8c84bdc155022b49a167cd4a4ad
+    quadlet_ports: ["8083:8083"]
+    quadlet_volumes: ["/srv/calibre-web:/config:z", "/media/books:/books:ro"]
+    quadlet_env: { PUID: "0", PGID: "0", TZ: "{{ timezone }}" }
+    quadlet_network: homelab

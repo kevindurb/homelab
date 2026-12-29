@@ -1,0 +1,22 @@
+[Unit]
+Description={{ quadlet_description }}
+Wants=network-online.target
+After=network-online.target{% for dep in quadlet_after %} {{ dep }}{% endfor %}
+
+[Container]
+Image={{ quadlet_image }}
+ContainerName={{ quadlet_unit }}
+{% if quadlet_env_file or quadlet_env or quadlet_env_extra %}EnvironmentFile=/etc/containers/env/{{ quadlet_unit }}.env
+{% endif %}{% if quadlet_network %}Network={{ quadlet_network }}
+{% endif %}{% for port in quadlet_ports %}PublishPort={{ port }}
+{% endfor %}{% for vol in quadlet_volumes %}Volume={{ vol }}
+{% endfor %}{% for dev in quadlet_devices %}AddDevice={{ dev }}
+{% endfor %}{% for line in quadlet_container_extra %}{{ line }}
+{% endfor %}
+[Service]
+Restart=always
+TimeoutStartSec=120
+{% for line in quadlet_service_extra %}{{ line }}
+{% endfor %}
+[Install]
+WantedBy=multi-user.target

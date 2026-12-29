@@ -1,0 +1,93 @@
+---
+# Non-secret defaults shared by every host. Secrets live in
+# inventory/group_vars/all/vault.yml (ansible-vault). The CI fixture file
+# tests/fixtures/vars.yml defines the SAME variable names with dummy values;
+# keep the two in sync (see tests/fixtures/vars.yml header).
+
+timezone: America/Denver
+
+tailnet_domain: beaver-cloud.ts.net
+
+# Guests enroll into the tailnet at converge time. CI sets this false via
+# the fixture file; that flag is the only thing standing between a playbook
+# run and a tailscaled login attempt.
+tailscale_enroll: true
+
+# Per-guest service advertisements (Tailscale Services) live in the
+# playbooks (tailscale_services / tailscale_tcp_services). Service state
+# lives in tailscaled, not git; advertisements are (re)applied on every
+# converge when tailscale_enroll is true.
+
+# SMTP relay upstream (the smtp-relay on svc-core forwards here).
+smtp_relay_server: smtp.fastmail.com
+smtp_relay_port: 465
+
+# Hosts Prometheus scrapes for node_exporter.
+prometheus_node_targets:
+  - 192.168.42.21:9100
+  - 192.168.42.22:9100
+  - 192.168.42.23:9100
+  - 192.168.42.24:9100
+
+nut_exporter_target: 192.168.42.24:9199
+
+# Gatus probe list. Each entry becomes an endpoint in the rendered config.
+# Endpoints are Tailscale Services (each guest advertises its services; see
+# playbooks/*.yml). Adjust here if a service's name/port changes.
+gatus_endpoints:
+  - name: pocket-id
+    group: svc-core
+    url: "https://idp.beaver-cloud.ts.net/healthz"
+    conditions: ["[STATUS] == 200"]
+  - name: smtp-relay
+    group: svc-core
+    url: "tcp://smtp-relay.beaver-cloud.ts.net:25"
+    conditions: ["[CONNECTED] == true"]
+  - name: grafana
+    group: svc-monitoring
+    url: "https://grafana.beaver-cloud.ts.net"
+    conditions: ["[STATUS] == 200"]
+  - name: jellyfin
+    group: media
+    url: "https://jellyfin.beaver-cloud.ts.net/health"
+    conditions: ["[STATUS] == 200"]
+  - name: sonarr
+    group: svc-arr
+    url: "https://sonarr.beaver-cloud.ts.net/api/v3/system/status"
+    conditions: ["[STATUS] == 200"]
+  - name: radarr
+    group: svc-arr
+    url: "https://radarr.beaver-cloud.ts.net/api/v3/system/status"
+    conditions: ["[STATUS] == 200"]
+  - name: prowlarr
+    group: svc-arr
+    url: "https://prowlarr.beaver-cloud.ts.net/api/v1/system/status"
+    conditions: ["[STATUS] == 200"]
+  - name: immich
+    group: immich
+    url: "https://immich.beaver-cloud.ts.net/api/server/ping"
+    conditions: ["[STATUS] == 200"]
+  - name: mealie
+    group: svc-apps
+    url: "https://mealie.beaver-cloud.ts.net/api/app-token"
+    conditions: ["[STATUS] == 401"]
+  - name: miniflux
+    group: svc-apps
+    url: "https://miniflux.beaver-cloud.ts.net/healthcheck"
+    conditions: ["[STATUS] == 200"]
+  - name: homer
+    group: svc-apps
+    url: "https://homer.beaver-cloud.ts.net"
+    conditions: ["[STATUS] == 200"]
+
+# NFS exports (drone-04). staging nodes mount the same export.
+nfs_media_server: 192.168.42.24
+nfs_media_export: /media
+nfs_media_mount: /media
+nfs_mount_options: "nfsvers=4.2,nconnect=8,noatime,context=\"system_u:object_r:container_file_t:s0\""
+
+# Fixture/CI must override to false; nothing mounts in CI.
+nfs_media_enabled: true
+
+# Outbound mail From: for the smtp-relay and direct app mail (non-secret).
+smtp_from: beavercloud@fastmail.com

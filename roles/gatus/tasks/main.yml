@@ -1,0 +1,25 @@
+---
+- name: Create gatus directories
+  ansible.builtin.file:
+    path: /srv/gatus
+    state: directory
+    mode: "0755"
+
+- name: Render gatus config
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /srv/gatus/config.yaml
+    mode: "0644"
+  notify: restart gatus
+
+- name: Render gatus quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: gatus
+    quadlet_image: "ghcr.io/twin/gatus@sha256:085ed63da963728965d00a3c78aa6167e3bf135218485b893201758e079e8415"
+    quadlet_description: Gatus uptime monitor
+    quadlet_ports: ["8080:8080"]
+    quadlet_volumes:
+      - /srv/gatus:/config:z
+    quadlet_network: homelab

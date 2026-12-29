@@ -1,0 +1,36 @@
+---
+- name: svc-apps — homer, golink, linkding, miniflux, mealie, calibre(-web),
+    kiwix, dufs, syncthing, romm, scrypted
+  hosts: svc_apps
+  become: true
+  vars:
+    tailscale_tags: ["tag:apps"]
+    tailscale_services:
+      - { name: homer, port: 8081 }
+      - { name: golink, port: 8082 }
+      - { name: linkding, port: 9090 }
+      - { name: miniflux, port: 8080 }
+      - { name: mealie, port: 9000 }
+      - { name: calibre-web, port: 8083 }
+      - { name: calibre, port: 8086 }
+      - { name: kiwix, port: 8084 }
+      - { name: dufs, port: 5000 }
+      - { name: syncthing, port: 8384 }
+      - { name: romm, port: 8085 }
+      - { name: scrypted, port: 11080 }
+    tailscale_tcp_services:
+      - { name: syncthing-sync, port: 22000 }
+  roles:
+    - role: common
+    - role: homer
+    - role: golink
+    - role: linkding
+    - role: miniflux
+    - role: mealie
+    - role: calibre_web
+    - role: calibre
+    - role: kiwix
+    - role: dufs
+    - role: syncthing
+    - role: romm
+    - role: scrypted

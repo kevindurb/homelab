@@ -1,0 +1,3 @@
+---
+# Submission endpoint the makemkv container uses for rip notifications.
+makemkv_smtp_server: "smtp-relay.{{ tailnet_domain }}:25"

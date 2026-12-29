@@ -1,0 +1,15 @@
+---
+- name: media — jellyfin, navidrome, audiobookshelf
+  hosts: media
+  become: true
+  vars:
+    tailscale_tags: ["tag:media"]
+    tailscale_services:
+      - { name: jellyfin, port: 8096 }
+      - { name: navidrome, port: 4533 }
+      - { name: audiobookshelf, port: 13378 }
+  roles:
+    - role: common
+    - role: jellyfin
+    - role: navidrome
+    - role: audiobookshelf

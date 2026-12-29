@@ -1,0 +1,4 @@
+---
+# jellyfin: set true on the prod media guest (Vega 11 at /dev/dri).
+# Staging has no GPU — leaving it false is the correct rehearsal.
+jellyfin_gpu_passthrough: false

@@ -1,0 +1,6 @@
+---
+- name: restart jellyfin
+  ansible.builtin.systemd:
+    name: jellyfin.service
+    state: restarted
+  when: quadlet_autostart | default(true) | bool

@@ -1,0 +1,8 @@
+vzdump: nightly
+	schedule {{ pve_backup_schedule }}
+	compress zstd
+	enabled 1
+	mode snapshot
+	storage {{ pve_backup_storage_name }}
+	prune-backups keep-daily=7,keep-weekly=4,keep-monthly=3
+	notes-template {{ '{{' }}guestname{{ '}}' }}

@@ -3,7 +3,7 @@ extends: default
 
 # Encrypted vault files are not YAML
 ignore: |
-  group_vars/all/vault.yml
+  inventory/group_vars/all/vault.yml
 
 rules:
   line-length:

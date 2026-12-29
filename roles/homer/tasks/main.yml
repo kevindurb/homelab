@@ -1,0 +1,29 @@
+---
+- name: Create homer directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/homer
+    - /srv/homer/assets
+
+- name: Render homer landing page config
+  ansible.builtin.template:
+    src: config.yml.j2
+    dest: /srv/homer/assets/config.yml
+    mode: "0644"
+
+- name: Render homer quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: homer
+    quadlet_image: "docker.io/b4bz/homer@sha256:8dfb24308e962e3fd0321d971103651263210ee591c85945bc05a9c755f65e92"
+    quadlet_description: homer dashboard
+    quadlet_ports: ["8081:8080"]
+    quadlet_volumes:
+      - /srv/homer:/www:z
+    quadlet_env:
+      TZ: "{{ timezone }}"
+    quadlet_network: homelab

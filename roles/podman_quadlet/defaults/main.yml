@@ -1,0 +1,20 @@
+---
+# Renders one quadlet unit + optional environment file and (re)enables it.
+# App roles call this with defaults overridden; they never write quadlets
+# directly so unit shape, restart policy and hardening stay consistent.
+
+quadlet_unit: ""            # required: unit name without .container suffix
+quadlet_image: ""           # required: image reference
+quadlet_description: "{{ quadlet_unit }} quadlet"
+# ports published on the host; clients reach apps via Tailscale Services.
+quadlet_ports: []
+quadlet_volumes: []         # ["/srv/app:/data:z", ...]
+quadlet_env: {}             # non-secret env (merged into the env file)
+quadlet_env_extra: []       # secret/extra raw lines appended verbatim to the env file
+quadlet_env_file: false     # render <unit>.env at all (auto-true when env/secrets are set)
+quadlet_devices: []         # ["/dev/dri:/dev/dri"]
+quadlet_network: homelab    # quadlet network; created by this role if missing and non-empty
+quadlet_after: []           # extra [Unit] After= entries beyond the network defaults
+quadlet_autostart: true     # start the unit during converge; fixture sets false in CI
+quadlet_container_extra: [] # raw lines for [Container]
+quadlet_service_extra: []   # raw lines for [Service]

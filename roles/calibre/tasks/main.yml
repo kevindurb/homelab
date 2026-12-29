@@ -1,0 +1,28 @@
+---
+# Calibre desktop (webtop) for library management. Writing the book library
+# is why this one gets rw media access; calibre-web stays read-only.
+- name: Create calibre directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/calibre
+
+- name: Render calibre quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: calibre
+    quadlet_image: >-
+      lscr.io/linuxserver/calibre@sha256:b5fe87a9d43d88f309972ab1a45a963883405ab35913d1d80854aeeb210e41a6
+    quadlet_description: Calibre desktop (noVNC)
+    quadlet_ports: ["8086:8080"]
+    quadlet_volumes:
+      - /srv/calibre:/config:z
+      - /media/books:/books:z
+    quadlet_env:
+      PUID: "0"
+      PGID: "0"
+      TZ: "{{ timezone }}"
+    quadlet_network: homelab

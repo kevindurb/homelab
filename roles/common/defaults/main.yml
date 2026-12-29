@@ -1,0 +1,11 @@
+---
+timezone: America/Denver
+nfs_media_enabled: false
+tailscale_enroll: true
+tailscale_tags: []
+tailscale_services: []      # [{name: sonarr, port: 8989}, ...] → https://<name>.<tailnet>
+tailscale_tcp_services: []  # raw TCP services, e.g. [{name: smtp-relay, port: 25}]
+nfs_media_server: ""
+nfs_media_export: "/media"
+nfs_media_mount: "/media"
+nfs_mount_options: "nfsvers=4.2,nconnect=8,noatime"

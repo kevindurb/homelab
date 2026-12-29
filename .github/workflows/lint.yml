@@ -28,15 +28,19 @@ jobs:
           ANSIBLE_VAULT_PASSWORD: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
         run: |
           printf '%s' "$ANSIBLE_VAULT_PASSWORD" > "$RUNNER_TEMP/vault_pass"
-          ansible-vault view --vault-password-file "$RUNNER_TEMP/vault_pass" group_vars/all/vault.yml > /dev/null
+          ansible-vault view --vault-password-file "$RUNNER_TEMP/vault_pass" \
+            inventory/group_vars/all/vault.yml > /dev/null
           rm -f "$RUNNER_TEMP/vault_pass"
 
       - name: yamllint
         run: yamllint .
 
       - name: ansible-lint
-        run: ansible-lint playbooks/site.yml
+        run: ansible-lint
 
-      # Parses only; never connects to a host.
+      # Parses every playbook; never connects to a host.
       - name: Syntax check
-        run: ansible-playbook --syntax-check playbooks/site.yml
+        run: |
+          for p in playbooks/*.yml; do
+            ansible-playbook --syntax-check "$p"
+          done

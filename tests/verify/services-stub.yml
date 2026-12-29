@@ -1,0 +1,25 @@
+---
+# Asserts that converging with tailscale_enroll=true actually advertises the
+# guest's services — against the stubbed CLI, so nothing touches a tailnet.
+# Run AFTER: converge of svc-core with -e tailscale_enroll=true
+#             -e tailscale_bin=/tmp/fake-tailscale
+- name: verify service advertisement (stubbed tailscale)
+  hosts: svc_core
+  become: true
+  gather_facts: false
+  tasks:
+    - name: stub call log exists
+      ansible.builtin.slurp:
+        src: /tmp/tailscale-calls.log
+      register: calls
+      failed_when: calls is failed
+
+    - name: services were advertised as expected
+      ansible.builtin.assert:
+        that:
+          - "'up --ssh --hostname=' in (calls.content | b64decode)"
+          - "'--service=svc:idp --https=443 http://127.0.0.1:1411' in (calls.content | b64decode)"
+          - "'--service=svc:smtp-relay --tcp=25 tcp://127.0.0.1:25' in (calls.content | b64decode)"
+        fail_msg: >-
+          expected advertisement commands in tailscale stub log, got:
+          {{ calls.content | b64decode }}

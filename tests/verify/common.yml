@@ -1,0 +1,72 @@
+---
+# Shared verify tasks for every guest leg. Runs against the booted CI VM.
+# Inputs:
+#   verify_units  - list of quadlet unit names to check (e.g. ["pocket-id"])
+#   verify_files  - list of {path, regexp} checked with slurp+assert
+
+- name: quadlet-generated units are wired for boot
+  ansible.builtin.stat:
+    path: "/run/systemd/generator/multi-user.target.wants/{{ item }}.service"
+  loop: "{{ verify_units | default([]) }}"
+  register: gen_wants
+  changed_when: false
+
+- name: units are wired into multi-user.target
+  ansible.builtin.assert:
+    that: "item.stat.exists"
+    fail_msg: "{{ item.item }}.service missing from generator wants dir"
+  loop: "{{ gen_wants.results | default([]) }}"
+  when: (verify_units | default([])) | length > 0
+
+- name: unit files exist (quadlet generator parsed them)
+  ansible.builtin.command: "systemctl cat {{ item }}.service"
+  loop: "{{ verify_units | default([]) }}"
+  register: unit_cat
+  changed_when: false
+  failed_when: unit_cat.rc != 0
+
+- name: tailscaled is up but not enrolled
+  ansible.builtin.command: systemctl is-active tailscaled
+  register: tailscaled
+  changed_when: false
+  failed_when: tailscaled.stdout != "active"
+
+- name: tailscaled is not enrolled (CI never touches the tailnet)
+  ansible.builtin.command: tailscale status --json
+  register: ts_status
+  changed_when: false
+  failed_when: (ts_status.stdout | from_json).BackendState == 'Running'
+
+# No Tailscale Services may be advertised from CI, ever. If enrollment ever
+# leaks in (fixture misconfigured), this is the tripwire.
+- name: no Tailscale Services are advertised
+  ansible.builtin.command: tailscale serve status --json
+  register: serve_status
+  changed_when: false
+  failed_when: false
+
+- name: no services advertised while unenrolled
+  ansible.builtin.assert:
+    that:
+      - "serve_status.rc != 0 or 'svc:' not in serve_status.stdout"
+    fail_msg: "tailscale serve shows advertised services — CI must never create real services"
+
+- name: chronyd is active
+  ansible.builtin.command: systemctl is-active chronyd
+  register: chronyd
+  changed_when: false
+  failed_when: chronyd.stdout != "active"
+
+- name: files contain expected content
+  ansible.builtin.slurp:
+    src: "{{ item.path }}"
+  loop: "{{ verify_files | default([]) }}"
+  register: slurped
+
+- name: file contents match
+  ansible.builtin.assert:
+    that:
+      - item.item.regexp in (item.content | b64decode)
+    fail_msg: "{{ item.item.path }} does not contain {{ item.item.regexp }}"
+  loop: "{{ slurped.results }}"
+  when: (verify_files | default([])) | length > 0

@@ -21,7 +21,10 @@ serving production throughout; downtime shrinks to the final cutover.
   rebuilding the image and `bootc upgrade`, never by apt on the node.
 - **Guests** built with **empty/synthetic data only**, named with a
   `staging-` prefix on the **same tailnet** (`staging-svc-core`,
-  `staging-haos`, …). No real data, ever, on staging.
+  `staging-haos`, …). No real data, ever, on staging. Guests are VMs
+  booting `ghcr.io/kevindurb/guest` (fedora-bootc; see `kevindurb/bootc`
+  change `guest-image`) seeded via cloud-init; the playbooks under test are
+  the same ones the homelab CI boots and converges on every PR.
 - **Shared CI/inventory discipline**: CI keeps applying prod only;
   staging is applied manually from the workstation. One playbook tree, two
   inventories; drift between them is a bug.

@@ -1,0 +1,6 @@
+---
+- name: restart audiobookshelf
+  ansible.builtin.systemd:
+    name: audiobookshelf.service
+    state: restarted
+  when: quadlet_autostart | default(true) | bool

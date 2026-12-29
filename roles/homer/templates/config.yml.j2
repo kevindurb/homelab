@@ -1,0 +1,16 @@
+title: {{ homer_title }}
+subtitle: {{ homer_subtitle }}
+icon: fas fa-home
+connectivityCheck: true
+
+links:
+{% for section in homer_sections %}
+  - name: {{ section.name }}
+    icon: {{ section.icon }}
+    items:
+{% for item in section['items'] %}
+      - name: {{ item.name }}
+        icon: {{ item.icon }}
+        url: {{ item.url }}
+{% endfor %}
+{% endfor %}

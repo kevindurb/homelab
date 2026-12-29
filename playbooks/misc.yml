@@ -1,0 +1,14 @@
+---
+# "Everything else" leg: omada controller + drone-04 media tooling.
+- name: omada — TP-Link Omada controller
+  hosts: omada
+  become: true
+  roles:
+    - role: common
+    - role: omada
+
+- name: drone-04 media automation — makemkv + transcode helper
+  hosts: nas
+  become: true
+  roles:
+    - role: drone04_media

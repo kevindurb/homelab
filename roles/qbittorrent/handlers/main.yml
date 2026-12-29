@@ -1,0 +1,6 @@
+---
+- name: restart qbittorrent
+  ansible.builtin.systemd:
+    name: qbittorrent.service
+    state: restarted
+  when: quadlet_autostart | default(true) | bool

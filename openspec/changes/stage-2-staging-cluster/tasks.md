@@ -2,9 +2,10 @@
 
 ## 1. Prereqs (blocked by / parallel to Stage 1)
 
-- [ ] 1.1 stage-1-drone04 merged, including NFS export of `rust/backups/pve` to `192.168.42.21-23,192.168.42.31-33`; `showmount -e` from a staging node succeeds
-- [ ] 1.2 Confirm Secure Boot off + boot order (including NVMe boot on this BIOS generation) on the three Haswells; confirm no data to preserve on any staging disk (export anything worth keeping *before* wiping)
-- [ ] 1.3 Stage the installer: publish `ghcr.io/kevindurb/proxmox-ve` (record the digest); add a staging blueprint to `kevindurb/bootc` (root SSH key, no password user — do NOT reuse `config.toml`'s `autumn` account); build the bootc-generic ISO via `just build-image`; boot-test the ISO in QEMU (install + first boot + `pveversion`) before touching hardware
+- [ ] 1.1 Merge `kevindurb/bootc` change `guest-image`; confirm `ghcr.io/kevindurb/guest:latest` is published — every staging guest clones from it
+- [ ] 1.2 stage-1-drone04 merged, including NFS export of `rust/backups/pve` to `192.168.42.21-23,192.168.42.31-33`; `showmount -e` from a staging node succeeds
+- [ ] 1.3 Confirm Secure Boot off + boot order (including NVMe boot on this BIOS generation) on the three Haswells; confirm no data to preserve on any staging disk (export anything worth keeping *before* wiping)
+- [ ] 1.4 Stage the installer: publish `ghcr.io/kevindurb/proxmox-ve` (record the digest); add a staging blueprint to `kevindurb/bootc` (root SSH key, no password user — do NOT reuse `config.toml`'s `autumn` account); build the bootc-generic ISO via `just build-image`; boot-test the ISO in QEMU (install + first boot + `pveversion`) before touching hardware
 
 ## 2. PVE install & cluster
 
@@ -24,7 +25,7 @@
 
 ## 4. Guest builds (Phase 3 order, synthetic data only)
 
-- [ ] 4.1 `staging-svc-core` (pocket-id, smtp-relay) — OIDC issues a session for a test user
+- [ ] 4.1 `staging-svc-core` (pocket-id, smtp-relay) — OIDC issues a session for a test user. Guests are cloned from the `guest` bootc image with cloud-init seeds; the homelab repo's CI (`test.yml`) has already converged the playbooks (see `ci-tested-playbooks` change) — staging validates the real hardware path
 - [ ] 4.2 `staging-svc-monitoring` (prometheus, grafana, alertmanager, gatus) — targets scraped; alertmanager routes to a test address
 - [ ] 4.3 `staging-haos` (HAOS VM, dongle passthrough skipped — no dongle) — VM boots, onboarding reachable
 - [ ] 4.4 `staging-media` (jellyfin w/o `/dev/dri`, navidrome, audiobookshelf) — VAAPI untestable; record as known-untested

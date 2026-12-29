@@ -1,0 +1,22 @@
+---
+# dufs — generated; hand-tune below as needed.
+- name: Create data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/dufs
+
+- name: Render dufs quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: dufs
+    quadlet_image: >-
+      docker.io/sigoden/dufs@sha256:e5152c04e41d5a9d785546278b632bf035c8a08c52d7e8d35f4b59681f5ff35a
+    quadlet_ports: ["5000:5000"]
+    quadlet_volumes: ["/srv/dufs:/data:z", "/media:/media:ro"]
+    quadlet_env: { TZ: "{{ timezone }}" }
+    quadlet_container_extra: ["Exec=/data"]
+    quadlet_network: homelab

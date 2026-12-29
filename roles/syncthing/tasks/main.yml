@@ -1,0 +1,21 @@
+---
+# syncthing — generated; hand-tune below as needed.
+- name: Create data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/syncthing
+
+- name: Render syncthing quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: syncthing
+    quadlet_image: >-
+      docker.io/syncthing/syncthing@sha256:49a99e4b6c1304ecd7b726a0fc04c6481a51aa47b5b1cecfb7b595f2ef4f9078
+    quadlet_ports: ["8384:8384", "22000:22000", "22000:22000/udp"]
+    quadlet_volumes: ["/srv/syncthing:/var/syncthing:z", "/media/syncthing:/media/syncthing:rw"]
+    quadlet_env: { TZ: "{{ timezone }}" }
+    quadlet_network: homelab

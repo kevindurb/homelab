@@ -1,0 +1,21 @@
+---
+# seerr — generated; hand-tune below as needed.
+- name: Create data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/seerr
+
+- name: Render seerr quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: seerr
+    quadlet_image: >-
+      ghcr.io/seerr-team/seerr@sha256:aadee014b40e28cf9aa4928bc9d1183a6eb08f8c44d543cddc9efdcb16549be2
+    quadlet_ports: ["5055:5055"]
+    quadlet_volumes: ["/srv/seerr:/app/config:z"]
+    quadlet_env: { TZ: "{{ timezone }}" }
+    quadlet_network: homelab

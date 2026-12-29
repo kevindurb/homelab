@@ -1,0 +1,35 @@
+---
+- name: Create alertmanager directories
+  ansible.builtin.file:
+    path: /srv/alertmanager
+    state: directory
+    mode: "0755"
+
+- name: Create alertmanager data directory
+  ansible.builtin.file:
+    path: /srv/alertmanager/data
+    state: directory
+    mode: "0755"
+
+- name: Render alertmanager.yml
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
+    dest: /srv/alertmanager/alertmanager.yml
+    mode: "0644"
+  notify: restart alertmanager
+
+- name: Render alertmanager quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: alertmanager
+    quadlet_image: >-
+      docker.io/prom/alertmanager@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    quadlet_description: Alertmanager
+    quadlet_ports: ["9093:9093"]
+    quadlet_volumes:
+      - /srv/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro:z
+      - /srv/alertmanager/data:/alertmanager:z
+    quadlet_container_extra:
+      - "Exec=--config.file=/etc/alertmanager/alertmanager.yml --storage.path=/alertmanager"
+    quadlet_network: homelab

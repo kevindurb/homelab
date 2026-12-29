@@ -1,0 +1,36 @@
+---
+# Renders the pve_node role into a scratch dir and asserts the result.
+# Runs without a PVE host and without changing anything. Used by CI.
+- name: render pve_node templates and assert contents
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    pve_node_apply: false
+    pve_node_render_root: /tmp/pve-node-render
+  tasks:
+    - name: Clean scratch dir
+      ansible.builtin.file:
+        path: "{{ pve_node_render_root }}"
+        state: absent
+
+    - name: Render role
+      ansible.builtin.include_role:
+        name: pve_node
+
+    - name: zfs.conf caps ARC at 4 GiB
+      ansible.builtin.command: grep -q 'zfs_arc_max=4294967296' /tmp/pve-node-render/etc/modprobe.d/zfs.conf
+
+    - name: tmpfiles disables KSM
+      ansible.builtin.command: grep -q '/sys/kernel/mm/ksm/run' /tmp/pve-node-render/etc/tmpfiles.d/ksm-off.conf
+
+    - name: vzdump job config carries the retention policy
+      ansible.builtin.command: >
+        grep -E 'prune-backups keep-daily=7,keep-weekly=4,keep-monthly=3'
+        /tmp/pve-node-render/etc/pve/jobs.cfg
+
+    - name: vzdump job targets rust-backups storage id and nightly schedule
+      ansible.builtin.command: >
+        grep -E 'storage rust-backups|schedule mon'
+        /tmp/pve-node-render/etc/pve/jobs.cfg

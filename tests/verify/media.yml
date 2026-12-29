@@ -1,0 +1,16 @@
+---
+- name: verify media
+  hosts: media
+  become: true
+  vars:
+    verify_units: [jellyfin, navidrome, audiobookshelf]
+    verify_files:
+      - path: /etc/containers/systemd/jellyfin.container
+        regexp: "jellyfin/jellyfin"
+      - path: /etc/containers/systemd/navidrome.container
+        regexp: "navidrome"
+      - path: /etc/containers/systemd/audiobookshelf.container
+        regexp: "audiobookshelf"
+  tasks:
+    - name: Run common verification tasks
+      ansible.builtin.import_tasks: common.yml

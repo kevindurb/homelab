@@ -1,0 +1,6 @@
+---
+- name: restart golink
+  ansible.builtin.systemd:
+    name: golink.service
+    state: restarted
+  when: quadlet_autostart | default(true) | bool

@@ -1,0 +1,14 @@
+---
+- name: svc-core — pocket-id (OIDC) + smtp-relay
+  hosts: svc_core
+  become: true
+  vars:
+    tailscale_tags: ["tag:idp"]
+    tailscale_services:
+      - { name: idp, port: 1411 }
+    tailscale_tcp_services:
+      - { name: smtp-relay, port: 25 }
+  roles:
+    - role: common
+    - role: pocket_id
+    - role: smtp_relay

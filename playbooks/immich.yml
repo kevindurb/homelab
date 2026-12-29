@@ -1,0 +1,11 @@
+---
+- name: immich — server, machine-learning, postgres, valkey
+  hosts: immich
+  become: true
+  vars:
+    tailscale_tags: ["tag:media"]
+    tailscale_services:
+      - { name: immich, port: 2283 }
+  roles:
+    - role: common
+    - role: immich

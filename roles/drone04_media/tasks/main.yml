@@ -1,0 +1,61 @@
+---
+# drone-04 media automation: makemkv (disc ripping, web UI) plus a helper
+# for manual HandBrake transcodes. This role runs on drone-04 (Fedora
+# CoreOS), NOT in CI's guest VM — the quadlet *rendering* is exercised in
+# CI by the misc leg; /dev pass-through and the web UI are staging matters.
+#
+# Path layout: /media is the NFS export root. Rips land under /media/rips.
+- name: Create makemkv directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/makemkv
+    - /srv/makemkv/hooks
+
+- name: Render makemkv hook scripts
+  ansible.builtin.template:
+    src: send_email.sh.j2
+    dest: /srv/makemkv/hooks/send_email.sh
+    mode: "0755"
+  notify: restart makemkv
+
+- name: Install makemkv hook scripts
+  ansible.builtin.copy:
+    src: "hooks/{{ item }}"
+    dest: "/srv/makemkv/hooks/{{ item }}"
+    mode: "0755"
+  loop:
+    - automatic_disc_ripper_started.sh
+    - disc_eject_failed.sh
+    - disc_rip_skipped.sh
+    - disc_rip_started.sh
+    - disc_rip_terminated.sh
+  notify: restart makemkv
+
+- name: Render makemkv quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: makemkv
+    quadlet_image: "jlesage/makemkv@sha256:a7b7b2b13d00f6eeb3633c12c6927025b16f00d204da56399326dc0df0f8b8dd"
+    quadlet_description: MakeMKV (Automatic Ripping Machine)
+    quadlet_ports: ["5800:5800"]
+    quadlet_volumes:
+      - /srv/makemkv:/config:z
+      - /media:/output
+    quadlet_env:
+      TZ: "{{ timezone }}"
+    quadlet_devices:
+      - /dev/sg0
+      - /dev/sr0
+      - /dev/sg2
+      - /dev/sr1
+    quadlet_network: host
+
+- name: Install handbrake-transcode helper
+  ansible.builtin.template:
+    src: handbrake-transcode.sh.j2
+    dest: /usr/local/bin/handbrake-transcode
+    mode: "0755"

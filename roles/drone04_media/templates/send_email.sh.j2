@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SMTP_SERVER="{{ makemkv_smtp_server }}"
+FROM_EMAIL="{{ smtp_from }}"
+TO_EMAIL="{{ vault_alertmanager_email_to }}"
+
+SUBJECT="${1:-SUBJECT_MISSING}"
+BODY="${2:-BODY_MISSING}"
+
+echo "Sending email to ${TO_EMAIL}..."
+
+curl --silent --show-error \
+     --url "smtp://${SMTP_SERVER}" \
+     --mail-from "${FROM_EMAIL}" \
+     --mail-rcpt "${TO_EMAIL}" \
+     --upload-file - <<EOF
+From: ${FROM_EMAIL}
+To: ${TO_EMAIL}
+Subject: ${SUBJECT}
+
+${BODY}
+EOF
+
+echo "Email sent successfully!"

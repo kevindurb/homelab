@@ -1,0 +1,27 @@
+global:
+  smtp_smarthost: {{ alertmanager_smarthost | default('smtp-relay.beaver-cloud.ts.net:25') }}
+  smtp_from: {{ smtp_from }}
+  smtp_require_tls: false
+  smtp_auth_username: ''
+  smtp_auth_password: ''
+  smtp_auth_identity: ''
+
+route:
+  receiver: email-alerts
+  group_by: [alertname]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 12h
+  routes:
+    - matchers:
+        - alertname = Watchdog
+      receiver: 'null'
+      group_wait: 0s
+      repeat_interval: 5m
+
+receivers:
+  - name: email-alerts
+    email_configs:
+      - to: {{ vault_alertmanager_email_to }}
+        send_resolved: true
+  - name: 'null'

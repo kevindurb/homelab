@@ -1,0 +1,53 @@
+---
+- name: Create miniflux data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/miniflux/postgres
+
+- name: Render miniflux postgres quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: miniflux-postgres
+    quadlet_image: >-
+      docker.io/library/postgres@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    quadlet_description: miniflux postgres
+    quadlet_volumes:
+      - /srv/miniflux/postgres:/var/lib/postgresql:z
+    quadlet_env:
+      POSTGRES_USER: miniflux
+      POSTGRES_DB: miniflux
+    quadlet_env_extra:
+      - "POSTGRES_PASSWORD={{ vault_miniflux_db_password }}"
+    quadlet_network: homelab
+
+- name: Render miniflux quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: miniflux
+    quadlet_image: "ghcr.io/miniflux/miniflux@sha256:7dee4a95e5b8a954f95568d5ac9dac4571e7ff41a4432cbe9d59d5f8e4b0a58a"
+    quadlet_description: miniflux
+    quadlet_ports: ["8080:8080"]
+    quadlet_env:
+      TZ: "{{ timezone }}"
+      RUN_MIGRATIONS: "1"
+      INTEGRATION_ALLOW_PRIVATE_NETWORKS: "1"
+      DATABASE_URL: >-
+        postgres://miniflux:{{ vault_miniflux_db_password }}@miniflux-postgres:5432/miniflux?sslmode=disable
+      BASE_URL: "https://miniflux.{{ tailnet_domain }}"
+      OAUTH2_OIDC_DISCOVERY_ENDPOINT: "https://idp.{{ tailnet_domain }}"
+      OAUTH2_PROVIDER: oidc
+      OAUTH2_PROVIDER_NAME: Pocket ID
+      OAUTH2_REDIRECT_URL: "https://miniflux.{{ tailnet_domain }}/oauth2/oidc/callback"
+      OAUTH2_USER_CREATION: "1"
+      DISABLE_LOCAL_AUTH: "1"
+    quadlet_env_extra:
+      - "OAUTH2_CLIENT_ID={{ vault_miniflux_oidc_client_id }}"
+      - "OAUTH2_CLIENT_SECRET={{ vault_miniflux_oidc_client_secret }}"
+    quadlet_after:
+      - miniflux-postgres.service
+    quadlet_network: homelab

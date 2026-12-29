@@ -1,0 +1,45 @@
+---
+# Landing page links, rendered into /srv/homer/config.yml. Edit freely —
+# this is data, not logic. URLs are https on the tailnet (see MIGRATION).
+homer_title: Beaver Cloud
+homer_subtitle: homelab
+homer_sections:
+  - name: Infrastructure
+    icon: fas fa-server
+    items:
+      - name: Grafana
+        icon: fas fa-chart-line
+        url: "https://grafana.beaver-cloud.ts.net"
+      - name: Gatus
+        icon: fas fa-heart
+        url: "https://gatus.beaver-cloud.ts.net"
+      - name: Pocket ID
+        icon: fas fa-id-badge
+        url: "https://idp.beaver-cloud.ts.net"
+  - name: Media
+    icon: fas fa-film
+    items:
+      - name: Jellyfin
+        icon: fas fa-play
+        url: "https://jellyfin.beaver-cloud.ts.net"
+      - name: Navidrome
+        icon: fas fa-music
+        url: "https://navidrome.beaver-cloud.ts.net"
+  - name: Apps
+    icon: fas fa-th-large
+    items:
+      - name: Miniflux
+        icon: fas fa-rss
+        url: "https://miniflux.beaver-cloud.ts.net"
+      - name: Mealie
+        icon: fas fa-utensils
+        url: "https://mealie.beaver-cloud.ts.net"
+      - name: Linkding
+        icon: fas fa-link
+        url: "https://linkding.beaver-cloud.ts.net"
+      - name: Kiwix
+        icon: fas fa-book
+        url: "https://kiwix.beaver-cloud.ts.net"
+      - name: Immich
+        icon: fas fa-images
+        url: "https://immich.beaver-cloud.ts.net"

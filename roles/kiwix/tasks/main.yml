@@ -1,0 +1,21 @@
+---
+# kiwix — generated; hand-tune below as needed.
+- name: Create data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/kiwix
+
+- name: Render kiwix quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: kiwix
+    quadlet_image: "ghcr.io/kiwix/kiwix-serve@sha256:7fb50a2b81e5806c63393c51d5777c71f18611b099ce90695e5cb973447a4ee3"
+    quadlet_ports: ["8084:8080"]
+    quadlet_volumes: ["/media/kiwix:/data:ro"]
+    quadlet_env: { TZ: "{{ timezone }}" }
+    quadlet_container_extra: ["Exec=/data"]
+    quadlet_network: homelab

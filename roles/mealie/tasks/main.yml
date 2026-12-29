@@ -1,0 +1,41 @@
+---
+- name: Create mealie data directory
+  ansible.builtin.file:
+    path: /srv/mealie
+    state: directory
+    mode: "0755"
+
+- name: Render mealie quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: mealie
+    quadlet_image: >-
+      ghcr.io/mealie-recipes/mealie@sha256:43e341f29ce3929e90ba3492e6f72046793bb18833d81138b0b0149903882392
+    quadlet_description: mealie
+    quadlet_ports: ["9000:9000"]
+    quadlet_volumes:
+      - /srv/mealie:/app/data:z
+    quadlet_env:
+      TZ: "{{ timezone }}"
+      # Mealie builds the OIDC redirect URI and invitation links from this.
+      BASE_URL: "https://mealie.{{ tailnet_domain }}"
+      ALLOW_SIGNUP: "false"
+      # Hide the local login form; OIDC only. (Local users can still hit
+      # /api/auth/token; ?direct=1 on the login page shows the form.)
+      ALLOW_PASSWORD_LOGIN: "false"
+      PUID: "1000"
+      PGID: "1000"
+      OIDC_AUTH_ENABLED: "true"
+      OIDC_AUTO_REDIRECT: "true"
+      OIDC_CLIENT_ID: "{{ vault_mealie_oidc_client_id }}"
+      OIDC_CONFIGURATION_URL: "https://idp.{{ tailnet_domain }}/.well-known/openid-configuration"
+      OIDC_PROVIDER_NAME: Pocket ID
+      SMTP_HOST: "svc-core.{{ tailnet_domain }}"
+      SMTP_PORT: "25"
+      SMTP_AUTH_STRATEGY: NONE
+      SMTP_FROM_EMAIL: "{{ smtp_from }}"
+      SMTP_FROM_NAME: Mealie
+    quadlet_env_extra:
+      - "OIDC_CLIENT_SECRET={{ vault_mealie_oidc_client_secret }}"
+    quadlet_network: homelab

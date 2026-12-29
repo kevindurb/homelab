@@ -1,0 +1,21 @@
+---
+# golink — generated; hand-tune below as needed.
+- name: Create data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/golink
+
+- name: Render golink quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: golink
+    quadlet_image: >-
+      ghcr.io/tailscale/golink@sha256:c7bd23d468493ff97fc6d1a70ad50913daca585c2c89ce6fb50cced284a82d3e
+    quadlet_ports: ["8082:8080"]
+    quadlet_volumes: ["/srv/golink:/home/nonroot:z"]
+    quadlet_env: { TZ: "{{ timezone }}" }
+    quadlet_network: homelab

@@ -1,0 +1,27 @@
+---
+# Omada controller is the one guest that must sit on the LAN: it talks to
+# APs and the router at L2/L3. Host networking, no Tailscale Service, no
+# port publish (host net already owns them).
+- name: Create omada directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /srv/omada/data
+    - /srv/omada/logs
+
+- name: Render omada quadlet
+  ansible.builtin.include_role:
+    name: podman_quadlet
+  vars:
+    quadlet_unit: omada
+    quadlet_image: >-
+      mbentley/omada-controller@sha256:94fbc92d763a997f5012e9779fd588368143d78feb558361ce4adc323aad3db1
+    quadlet_description: TP-Link Omada controller
+    quadlet_volumes:
+      - /srv/omada/data:/opt/tplink/EAPController/data:z
+      - /srv/omada/logs:/opt/tplink/EAPController/logs:z
+    quadlet_env:
+      TZ: "{{ timezone }}"
+    quadlet_network: host

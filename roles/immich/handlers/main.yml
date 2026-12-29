@@ -1,0 +1,24 @@
+---
+- name: restart immich-postgres
+  ansible.builtin.systemd:
+    name: immich-postgres.service
+    state: restarted
+  when: quadlet_autostart | default(true) | bool
+
+- name: restart immich-valkey
+  ansible.builtin.systemd:
+    name: immich-valkey.service
+    state: restarted
+  when: quadlet_autostart | default(true) | bool
+
+- name: restart immich-machine-learning
+  ansible.builtin.systemd:
+    name: immich-machine-learning.service
+    state: restarted
+  when: quadlet_autostart | default(true) | bool
+
+- name: restart immich-server
+  ansible.builtin.systemd:
+    name: immich-server.service
+    state: restarted
+  when: quadlet_autostart | default(true) | bool

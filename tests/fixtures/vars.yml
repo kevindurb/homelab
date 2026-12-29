@@ -1,0 +1,64 @@
+---
+# CI fixture values. Self-contained: CI invokes playbooks with
+#   -i tests/inventory.yml -e @tests/fixtures/vars.yml
+# and no other variable sources. Everything the playbooks need that
+# production takes from inventory/group_vars/all/vars.yml is duplicated
+# here with dummy/representative values.
+#
+# Every top-level key here must exist (or not) consistently with prod:
+# when you add a variable to inventory/group_vars/all/vars.yml, decide
+# whether CI needs it too and mirror it here.
+#
+# CI never enrolls into the tailnet and never advertises a Tailscale
+# Service: tailscale_enroll=false makes the common role skip BOTH the
+# `tailscale up` and every `tailscale serve` call. The verify play asserts
+# the converged guest is unenrolled and serving nothing.
+
+timezone: America/Denver
+tailnet_domain: beaver-cloud.ts.net
+
+# CI: no tailnet, no NFS, no container starts, units enable-only.
+tailscale_enroll: false
+nfs_media_enabled: false
+quadlet_autostart: false
+# NOTE: tailscale_tags / tailscale_services intentionally NOT set here —
+# the play defines them; CI just never advertises because enroll is false.
+
+smtp_relay_server: smtp.fastmail.com
+smtp_relay_port: 465
+smtp_from: ci@example.invalid
+
+prometheus_node_targets:
+  - 192.0.2.11:9100   # TEST-NET-1 (RFC 5737), unroutable
+  - 192.0.2.12:9100
+
+nut_exporter_target: 192.0.2.11:9199
+
+gatus_endpoints:
+  - name: grafana
+    group: svc-monitoring
+    url: "https://grafana.beaver-cloud.ts.net"
+    conditions: ["[STATUS] == 200"]
+  - name: jellyfin
+    group: media
+    url: "https://jellyfin.beaver-cloud.ts.net/health"
+    conditions: ["[STATUS] == 200"]
+
+# ---- secrets: dummy values, same names as inventory/group_vars/all/vault.yml
+vault_pocket_id_encryption_key: ci-dummy-pocket-id-encryption-key-0123456789abcdef
+vault_pocket_id_static_api_key: ci-dummy-pocket-id-static-api-key
+vault_smtp_username: ci-dummy-smtp-user
+vault_smtp_password: ci-dummy-smtp-password
+vault_alertmanager_email_to: alerts@example.invalid
+vault_grafana_admin_password: ci-dummy-grafana-admin
+vault_immich_db_password: ci-dummy-immich-db-password
+vault_miniflux_db_password: ci-dummy-miniflux-db-password
+vault_miniflux_oidc_client_id: ci-dummy-miniflux-oidc-id
+vault_miniflux_oidc_client_secret: ci-dummy-miniflux-oidc-secret
+vault_linkding_oidc_client_id: ci-dummy-linkding-oidc-id
+vault_linkding_oidc_client_secret: ci-dummy-linkding-oidc-secret
+vault_mealie_oidc_client_id: ci-dummy-mealie-oidc-id
+vault_mealie_oidc_client_secret: ci-dummy-mealie-oidc-secret
+vault_romm_db_root_password: ci-dummy-romm-db-root
+vault_romm_db_password: ci-dummy-romm-db-password
+vault_romm_auth_secret_key: ci-dummy-romm-auth-secret

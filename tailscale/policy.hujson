@@ -247,8 +247,79 @@
 				"tag:htpc",
 			],
 
-			"dst": ["tag:idp"],
+			"dst": ["tag:idp", "svc:idp"],
 			"ip":  ["tcp:443"],
+		},
+		{
+			"src": [
+				"group:app-users",
+				"tag:router",
+				"tag:travel-router",
+				"tag:htpc",
+			],
+
+			"dst": [
+				"svc:sonarr",
+				"svc:radarr",
+				"svc:prowlarr",
+				"svc:bazarr",
+				"svc:qbittorrent",
+				"svc:seerr",
+				"svc:homer",
+				"svc:golink",
+				"svc:linkding",
+				"svc:miniflux",
+				"svc:mealie",
+				"svc:calibre-web",
+				"svc:calibre",
+				"svc:kiwix",
+				"svc:dufs",
+				"svc:syncthing",
+				"svc:romm",
+				"svc:scrypted",
+			],
+			"ip":  ["tcp:443"],
+		},
+		{
+			"src": [
+				"group:app-users",
+				"tag:router",
+				"tag:travel-router",
+				"tag:htpc",
+			],
+
+			"dst": ["svc:syncthing-sync"],
+			"ip":  ["tcp:22000"],
+		},
+		{
+			"src": [
+				"group:media-users",
+				"tag:router",
+				"tag:travel-router",
+				"tag:htpc",
+			],
+
+			"dst": [
+				"svc:jellyfin",
+				"svc:navidrome",
+				"svc:audiobookshelf",
+				"svc:immich",
+			],
+			"ip":  ["tcp:443"],
+		},
+		{
+			"src": [
+				"group:app-users",
+				"group:media-users",
+				"group:home-users",
+				"group:travel-users",
+				"tag:router",
+				"tag:travel-router",
+				"tag:htpc",
+			],
+
+			"dst": ["svc:smtp-relay"],
+			"ip":  ["tcp:25"],
 		},
 		{
 			"src": ["group:admins"],
@@ -309,15 +380,15 @@
 
 	"autoApprovers": {
 		"services": {
-			"tag:apps":            ["tag:k8s"],
-			"tag:media":           ["tag:k8s"],
-			"tag:home":            ["tag:k8s"],
-			"tag:bridges":         ["tag:k8s"],
-			"tag:infra":           ["tag:k8s"],
-			"tag:monitoring":      ["tag:k8s"],
-			"tag:games":           ["tag:k8s"],
-			"tag:funnel":          ["tag:k8s"],
-			"tag:idp":             ["tag:k8s"],
+			"tag:apps":            ["tag:k8s", "tag:apps"],
+			"tag:media":           ["tag:k8s", "tag:media"],
+			"tag:home":            ["tag:k8s", "tag:home"],
+			"tag:bridges":         ["tag:k8s", "tag:bridges"],
+			"tag:infra":           ["tag:k8s", "tag:infra"],
+			"tag:monitoring":      ["tag:k8s", "tag:monitoring"],
+			"tag:games":           ["tag:k8s", "tag:games"],
+			"tag:funnel":          ["tag:k8s", "tag:funnel"],
+			"tag:idp":             ["tag:k8s", "tag:idp"],
 			"tag:travel-lab":      ["tag:travel-lab"],
 			"tag:border0-managed": ["tag:border0-managed"],
 		},

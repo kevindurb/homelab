@@ -1,0 +1,62 @@
+---
+# Hypervisor node configuration. NOT for converge-in-CI testing: tasks here
+# either template files (always safe) or touch the host kernel/storage
+# stack (only on real PVE nodes). tests/render runs with pve_node_apply=false
+# and renders into a scratch dir.
+
+- name: Ensure target directories exist
+  ansible.builtin.file:
+    path: "{{ pve_node_render_root }}{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /etc/modprobe.d
+    - /etc/tmpfiles.d
+    - /etc/pve
+
+- name: Render modprobe config for ZFS ARC cap
+  ansible.builtin.template:
+    src: zfs.conf.j2
+    dest: "{{ pve_node_render_root }}/etc/modprobe.d/zfs.conf"
+    mode: "0644"
+
+- name: Render KSM-off tmpfiles rule
+  ansible.builtin.template:
+    src: ksm-off.conf.j2
+    dest: "{{ pve_node_render_root }}/etc/tmpfiles.d/ksm-off.conf"
+    mode: "0644"
+
+- name: Render vzdump jobs config (/etc/pve/jobs.cfg on a live node)
+  ansible.builtin.template:
+    src: jobs.cfg.j2
+    dest: "{{ pve_node_render_root }}/etc/pve/jobs.cfg"
+    mode: "0644"
+
+- name: Disable ksmtuned (memory dedup costs more than it saves on 16-24 GiB nodes)
+  ansible.builtin.systemd:
+    name: ksmtuned
+    enabled: false
+    state: stopped
+  failed_when: false # package may not exist; KSM stays off via tmpfiles rule
+  when: pve_node_apply | bool
+
+- name: Ensure NFS client packages
+  ansible.builtin.apt:
+    name: nfs-common
+    state: present
+    update_cache: true
+  when: pve_node_apply | bool
+
+- name: Register NFS backup storage with PVE (idempotent)
+  ansible.builtin.command:
+    cmd: >
+      pvesm add nfs {{ pve_backup_storage_name }}
+      --server {{ nfs_media_server }}
+      --export {{ pve_backup_nfs_export }}
+      --path {{ pve_backup_mountpoint }}
+      --content backup
+      --options vers=4.2,nconnect=8,noatime
+  register: pvesm_add
+  changed_when: "'already exists' not in pvesm_add.stderr"
+  failed_when: pvesm_add.rc != 0 and 'already exists' not in pvesm_add.stderr
+  when: pve_node_apply | bool

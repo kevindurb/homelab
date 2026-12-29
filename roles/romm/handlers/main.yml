@@ -1,0 +1,18 @@
+---
+- name: restart romm-mariadb
+  ansible.builtin.systemd:
+    name: romm-mariadb.service
+    state: restarted
+  when: quadlet_autostart | default(true) | bool
+
+- name: restart romm-valkey
+  ansible.builtin.systemd:
+    name: romm-valkey.service
+    state: restarted
+  when: quadlet_autostart | default(true) | bool
+
+- name: restart romm
+  ansible.builtin.systemd:
+    name: romm.service
+    state: restarted
+  when: quadlet_autostart | default(true) | bool
