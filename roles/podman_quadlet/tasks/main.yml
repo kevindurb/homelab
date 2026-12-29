@@ -47,7 +47,7 @@
   # Containers map uid 0 -> host uid 1000, so all of /srv must be writable by
   # core. Only files still owned by root are touched, so container-created
   # subuid-owned files and repeat runs are unaffected.
-  ansible.builtin.command: find /srv -mindepth 1 -uid 0 -exec chown -h 1000:1000 {} + -print
+  ansible.builtin.command: find -H /srv -mindepth 1 -uid 0 -exec chown -h 1000:1000 {} + -print
   register: srv_chown
   changed_when: srv_chown.stdout | trim | length > 0
   when: srv_stat.stat.exists
