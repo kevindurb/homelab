@@ -1,0 +1,3 @@
+---
+- name: Verify svc-monitoring
+  ansible.builtin.import_playbook: ../../tests/verify/svc-monitoring.yml

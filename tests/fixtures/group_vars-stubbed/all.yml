@@ -1,28 +1,20 @@
 ---
-# CI fixture values. Self-contained: CI invokes playbooks with
-#   -i tests/inventory.yml -e @tests/fixtures/vars.yml
-# and no other variable sources. Everything the playbooks need that
-# production takes from inventory/group_vars/all/vars.yml is duplicated
-# here with dummy/representative values.
-#
-# Every top-level key here must exist (or not) consistently with prod:
-# when you add a variable to inventory/group_vars/all/vars.yml, decide
-# whether CI needs it too and mirror it here.
-#
-# CI never enrolls into the tailnet and never advertises a Tailscale
-# Service: tailscale_enroll=false makes the common role skip BOTH the
-# `tailscale up` and every `tailscale serve` call. The verify play asserts
-# the converged guest is unenrolled and serving nothing.
+# CI fixture values for the svc-core-stubbed molecule scenario: identical to
+# tests/fixtures/group_vars/all.yml except the two tailscale keys below
+# (enroll with a stubbed CLI instead of skipping the advertisement path).
+# Keep the two files in sync apart from tailscale_enroll / tailscale_bin.
 
 timezone: America/Denver
 tailnet_domain: beaver-cloud.ts.net
 
-# CI: no tailnet, no NFS, no container starts, units enable-only.
-tailscale_enroll: false
+# Enroll, but against the stubbed tailscale binary the scenario stages on the
+# guest (see molecule/svc-core-stubbed/prepare.yml). Never touches a tailnet.
+tailscale_enroll: true
+tailscale_bin: /tmp/fake-tailscale
 nfs_media_enabled: false
 quadlet_autostart: false
 # NOTE: tailscale_tags / tailscale_services intentionally NOT set here —
-# the play defines them; CI just never advertises because enroll is false.
+# the play defines them.
 
 smtp_relay_server: smtp.fastmail.com
 smtp_relay_port: 465

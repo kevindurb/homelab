@@ -1,0 +1,11 @@
+---
+- name: Stage the stubbed tailscale binary
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Install stubbed tailscale
+      ansible.builtin.copy:
+        src: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}/tests/bin/fake-tailscale.sh"
+        dest: /tmp/fake-tailscale
+        mode: "0755"

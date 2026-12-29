@@ -1,0 +1,39 @@
+---
+# Boots the guest image and converges the playbook against it.
+# The ostree units are masked via /dev/null bind mounts: in a container the
+# state-overlay machinery would remount /var empty on boot.
+dependency:
+  name: galaxy
+  enabled: false
+driver:
+  name: podman
+platforms:
+  - name: svc-arr
+    image: "${GUEST_IMAGE:-ghcr.io/kevindurb/guest:latest}"
+    pre_build_image: true
+    privileged: true
+    systemd: always
+    command: /sbin/init
+    groups:
+      - svc_arr
+    volumes:
+      - /dev/null:/etc/systemd/system/var.mount:ro
+      - /dev/null:/etc/systemd/system/ostree-prepare-root.service:ro
+      - /dev/null:/etc/systemd/system/ostree-remount.service:ro
+      - /dev/null:/etc/systemd/system/ostree-state-overlay@.service:ro
+      - /dev/null:/etc/systemd/system/ostree-boot-complete.service:ro
+      - /dev/null:/etc/systemd/system/ostree-finalize-staged.service:ro
+provisioner:
+  name: ansible
+  playbooks:
+    converge: converge.yml
+    verify: verify.yml
+  config_options:
+    defaults:
+      roles_path: "${MOLECULE_PROJECT_DIRECTORY}/roles"
+  inventory:
+    links:
+      group_vars: ../../tests/fixtures/group_vars
+
+verifier:
+  name: ansible

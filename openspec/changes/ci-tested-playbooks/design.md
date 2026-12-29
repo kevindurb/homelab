@@ -35,31 +35,31 @@ checks); this change applies the same pattern to every guest class.
 
 ## Decisions
 
-1. **Boot real VMs, not containers.** Each matrix leg starts QEMU
-   (`-accel kvm` when `/dev/kvm` is present, else `-accel tcg` with a
-   `qemu64` CPU, mirroring `pve-boottest.yml`), boots the
-   `ghcr.io/kevindurb/guest:latest` image installed to a raw disk via
-   `bootc install to-filesystem` (manual GPT: 1 GiB vfat ESP + ext4-verity
-   root), and talks to it over SSH on a forwarded port (`127.0.0.1:2222`).
-   Containers-with-systemd were rejected: user namespace/cgroup edge cases
-   would make green builds lie, and we already maintain one container test
-   harness per day job; the VM *is* the production artifact.
+1. **Molecule scenarios on podman, not a homegrown VM harness.** Each matrix
+   leg runs `molecule test -s <leg>`: the `ghcr.io/kevindurb/guest:latest`
+   image boots as a privileged systemd container (`--systemd=always`), with
+   the ostree deployment machinery masked via `/dev/null` bind mounts
+   (`var.mount`, `ostree-*`) so `/var` stays the image's writable directory.
+   The full guest VM boot check (raw-disk `bootc install to-filesystem`,
+   QEMU, cloud-init seed) is owned by kevindurb/bootc, where the image is
+   built — a green VM boot there validates the artifact, while here we
+   validate what the image runs. Idempotence is molecule's built-in
+   second-converge check.
 
-2. **Identity via cloud-init NoCloud seed, not baked keys.** CI generates a
-   throwaway keypair and a `cidata` ISO (`cloud-localds`) carrying: a `ci`
-   user with a throwaway key and `NOPASSWD` sudo, hostname
-   `ci-<leg>`, and a static DHCP-friendly network (or user-net default with
-   the forwarded port; the guest doesn't need to know). This exercises the
-   exact mechanism PVE will use for production clones — if seed handling
-   breaks, CI fails before a human notices during staging.
+2. **No baked credentials.** Molecule reaches the container via
+   `podman exec` (the `containers.podman` connection plugin); no SSH keys
+   or cloud-init seed are involved. `become: true` is a no-op on the root
+   podman connection.
 
-3. **Ansible connects as the seeded user with `become`.** Inventory used by
-   CI is `tests/inventory.yml` (`ansible_host=127.0.0.1`, port 2222,
-   `StrictHostKeyChecking=no`). Roles must not assume root login.
+3. **Playbooks connect through explicit group inventory.** Each scenario's
+   platform is added to the group its playbook targets (`svc_core`, `nas`,
+   …); `tests/fixtures/group_vars/all.yml` is linked into the generated
+   inventory as `group_vars/all.yml` so CI overrides match how production
+   consumes group_vars.
 
-4. **Fixtures, never vault, in CI.** `tests/fixtures/vars.yml` defines dumb
+4. **Fixtures, never vault, in CI.** `tests/fixtures/group_vars/all.yml` defines dumb
    values (`fixture-smtp-password`, etc.) for every vaulted variable the
-   roles reference, injected with `-e @tests/fixtures/vars.yml`. A fixture
+   roles reference, linked into the molecule inventory as `group_vars/all.yml`. A fixture
    and the real `inventory/group_vars/all/vault.yml` are kept in sync by convention
    (documented in the file header); CI fails loudly if a role references an
    undefined variable, which is the desired coupling.
@@ -115,7 +115,7 @@ checks); this change applies the same pattern to every guest class.
   pinned to `cloud-image-utils`; failure is loud and immediate.
 - [Fixtures drift from the real vault schema] → converge fails on undefined
   vars; the fix is one new line in both files. Convention documented in
-  `tests/fixtures/vars.yml` header.
+  `tests/fixtures/group_vars/all.yml` header.
 - [Green CI mistaken for "ready for prod"] → staging checklist in
   MIGRATION.md remains the gate; CI only proves the playbooks are
   self-consistent on a fresh guest. Docs updated to say so.

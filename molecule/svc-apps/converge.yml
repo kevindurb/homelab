@@ -1,0 +1,3 @@
+---
+- name: Converge svc-apps
+  ansible.builtin.import_playbook: ../../playbooks/svc-apps.yml

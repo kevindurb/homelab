@@ -1,0 +1,3 @@
+---
+- name: Verify immich
+  ansible.builtin.import_playbook: ../../tests/verify/immich.yml

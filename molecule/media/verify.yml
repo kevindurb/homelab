@@ -1,0 +1,3 @@
+---
+- name: Verify media
+  ansible.builtin.import_playbook: ../../tests/verify/media.yml

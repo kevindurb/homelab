@@ -1,0 +1,3 @@
+---
+- name: Verify svc-arr
+  ansible.builtin.import_playbook: ../../tests/verify/svc-arr.yml

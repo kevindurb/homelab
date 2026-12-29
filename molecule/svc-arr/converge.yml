@@ -1,0 +1,3 @@
+---
+- name: Converge svc-arr
+  ansible.builtin.import_playbook: ../../playbooks/svc-arr.yml

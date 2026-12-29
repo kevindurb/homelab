@@ -1,11 +1,11 @@
 ---
 name: test
 
-# Boots the real guest image (ghcr.io/kevindurb/guest) in QEMU, converges the
-# playbooks over SSH, and fails on missing units/configs or non-idempotent
-# reruns. Docs-only changes skip the VM legs via path filters.
-# The image is owned by kevindurb/bootc; a bad weekly base rebuild turning
-# this red is the intended tripwire, not a flake to pin around.
+# Boots the guest image (ghcr.io/kevindurb/guest) in podman via molecule,
+# converges the playbooks, verifies the rendered units, and fails on any
+# non-idempotent second run. Docs-only changes skip these legs via path
+# filters. The image is owned by kevindurb/bootc; a bad weekly base rebuild
+# turning this red is the intended tripwire, not a flake to pin around.
 
 on:
   pull_request:
@@ -14,6 +14,7 @@ on:
       - 'playbooks/**'
       - 'inventory/**'
       - 'tests/**'
+      - 'molecule/**'
       - 'ansible.cfg'
       - '.github/workflows/test.yml'
   push:
@@ -23,6 +24,7 @@ on:
       - 'playbooks/**'
       - 'inventory/**'
       - 'tests/**'
+      - 'molecule/**'
       - 'ansible.cfg'
       - '.github/workflows/test.yml'
   workflow_dispatch:
@@ -40,111 +42,52 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  guest-vm:
+  molecule:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { leg: svc-core, playbook: playbooks/svc-core.yml, verify: tests/verify/svc-core.yml }
-          - { leg: svc-monitoring, playbook: playbooks/svc-monitoring.yml, verify: tests/verify/svc-monitoring.yml }
-          - { leg: media, playbook: playbooks/media.yml, verify: tests/verify/media.yml }
-          - { leg: svc-arr, playbook: playbooks/svc-arr.yml, verify: tests/verify/svc-arr.yml }
-          - { leg: immich, playbook: playbooks/immich.yml, verify: tests/verify/immich.yml }
-          - { leg: svc-apps, playbook: playbooks/svc-apps.yml, verify: tests/verify/svc-apps.yml }
-          - { leg: misc, playbook: playbooks/misc.yml, verify: tests/verify/misc.yml }
-    name: guest-vm (${{ matrix.leg }})
+        leg:
+          - svc-core
+          - svc-monitoring
+          - media
+          - svc-arr
+          - immich
+          - svc-apps
+          - misc
+          - svc-core-stubbed
+    name: molecule (${{ matrix.leg }})
     steps:
       - uses: actions/checkout@v6
-
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y qemu-system-x86 ovmf cloud-image-utils \
-            podman uidmap fdisk dosfstools e2fsprogs openssh-client
 
       - uses: actions/setup-python@v6
         with:
           python-version: "3.x"
 
-      - name: Set up Python and ansible-core
+      - name: Install podman
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install ansible-core
+          sudo apt-get update
+          sudo apt-get install -y podman
+
+      # molecule runs as root so it can drive rootful podman (privileged
+      # systemd guests). The setup-python interpreter is not externally
+      # managed, so pip works; galaxy is installed from a git tag because
+      # galaxy.ansible.com is unreliable and this leg must not depend on it.
+      - name: Install molecule and the podman collection
+        run: |
+          python -m pip install molecule==26.12.0 'molecule-plugins[podman]==26.11.0'
+          sudo -E "$(command -v ansible-galaxy)" collection install \
+            'git+https://github.com/containers/ansible-podman-collections.git,1.21.2'
 
       - name: Log in to ghcr.io
         run: echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
-        shell: bash
 
-      - name: Boot guest
-        id: boot
-        run: tests/bin/boot-guest.sh "${{ matrix.leg }}"
+      - name: Pull guest image
+        run: sudo podman pull ghcr.io/kevindurb/guest:latest
 
-      - name: Converge
-        env:
-          ANSIBLE_PRIVATE_KEY_FILE: ${{ env.GUEST_SSH_KEY }}
-        run: |
-          ansible-playbook -i tests/inventory.yml "${{ matrix.playbook }}" \
-            -e @tests/fixtures/vars.yml
-
-      - name: Converge again — must be idempotent
-        env:
-          ANSIBLE_PRIVATE_KEY_FILE: ${{ env.GUEST_SSH_KEY }}
-        run: |
-          set -o pipefail
-          ansible-playbook -i tests/inventory.yml "${{ matrix.playbook }}" \
-            -e @tests/fixtures/vars.yml | tee /tmp/recap.log
-          grep -qE '^ci\s*: ' /tmp/recap.log || { echo '::error::no recap for ci host — converge did nothing'; exit 1; }
-          if grep -E 'changed=[1-9][0-9]*' /tmp/recap.log | grep -qE '^ci\s'; then
-            echo "::error::second converge reported changes — role is not idempotent"
-            exit 1
-          fi
-
-      - name: Verify
-        env:
-          ANSIBLE_PRIVATE_KEY_FILE: ${{ env.GUEST_SSH_KEY }}
-        run: ansible-playbook -i tests/inventory.yml "${{ matrix.verify }}"
-
-      # The advertisement code path is covered here, off-network, with a
-      # stubbed tailscale binary. CI never joins the tailnet.
-      - name: Stage stubbed tailscale on the guest
-        if: matrix.leg == 'svc-core'
-        env:
-          ANSIBLE_PRIVATE_KEY_FILE: ${{ env.GUEST_SSH_KEY }}
-        run: |
-          ansible -i tests/inventory.yml ci -m ansible.builtin.copy \
-            -a "src=tests/bin/fake-tailscale.sh dest=/tmp/fake-tailscale mode=0755"
-
-      - name: Converge svc-core with stubbed tailscale
-        if: matrix.leg == 'svc-core'
-        env:
-          ANSIBLE_PRIVATE_KEY_FILE: ${{ env.GUEST_SSH_KEY }}
-        run: |
-          ansible-playbook -i tests/inventory.yml playbooks/svc-core.yml \
-            -e @tests/fixtures/vars.yml \
-            -e tailscale_enroll=true \
-            -e tailscale_bin=/tmp/fake-tailscale
-
-      - name: Advertisement path is correct (stubbed)
-        if: matrix.leg == 'svc-core'
-        env:
-          ANSIBLE_PRIVATE_KEY_FILE: ${{ env.GUEST_SSH_KEY }}
-        run: ansible-playbook -i tests/inventory.yml tests/verify/services-stub.yml
-
-      - name: Upload serial log on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: guest-serial-${{ matrix.leg }}
-          path: /tmp/guest-ci-${{ matrix.leg }}/serial.log
-          retention-days: 7
-
-      - name: Stop QEMU
-        if: always()
-        run: |
-          pidfile="/tmp/guest-ci-${{ matrix.leg }}/qemu.pid"
-          if [ -f "$pidfile" ]; then sudo kill "$(cat "$pidfile")" 2>/dev/null || true; fi
+      - name: Run molecule
+        run: sudo -E "$(command -v molecule)" test -s "${{ matrix.leg }}"
 
   node-render:
     runs-on: ubuntu-latest

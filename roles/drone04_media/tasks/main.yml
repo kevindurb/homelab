@@ -13,6 +13,7 @@
   loop:
     - /srv/makemkv
     - /srv/makemkv/hooks
+    - /srv/makemkv/bin
 
 - name: Render makemkv hook scripts
   ansible.builtin.template:
@@ -54,8 +55,9 @@
       - /dev/sr1
     quadlet_network: host
 
+# /usr is read-only on bootc; the helper ships under /srv/makemkv/bin instead.
 - name: Install handbrake-transcode helper
   ansible.builtin.template:
     src: handbrake-transcode.sh.j2
-    dest: /usr/local/bin/handbrake-transcode
+    dest: /srv/makemkv/bin/handbrake-transcode
     mode: "0755"

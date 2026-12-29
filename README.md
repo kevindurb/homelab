@@ -38,15 +38,17 @@ openspec/                 # change proposals & specs (staged delivery)
 ## CI
 
 - `lint.yml` — ansible-lint, yamllint, vault decrypt check, syntax check.
-- `test.yml` — boots `ghcr.io/kevindurb/guest:latest` in QEMU on every
-  relevant PR, converges the playbooks over SSH, asserts the rendered
-  quadlets/units, and fails on any non-idempotent second run. Also renders
-  the PVE node role and asserts its contents (`tests/render/`).
+- `test.yml` — runs [molecule](molecule/) scenarios against
+  `ghcr.io/kevindurb/guest:latest` in podman: converges every guest playbook,
+  verifies the rendered quadlets/units, fails on any non-idempotent second
+  run. A dedicated `svc-core-stubbed` scenario exercises the tailscale
+  advertisement path against a stubbed CLI. Also renders the PVE node role
+  and asserts its contents (`tests/render/`).
 - `apply.yml` / `drift.yml` (Stage 1+) — apply on merge, weekly drift check.
 
-Local equivalent of the VM leg: `tests/bin/converge-local.sh playbooks/<x>.yml`
-(uses the running podman machine as the test guest; CI is the authoritative
-check — local is for iteration).
+Local iteration: `molecule test -s <leg>` (needs podman; on arm64 hosts point
+`GUEST_IMAGE` at a locally-built arm64 guest). CI is the authoritative
+check — local is for iteration.
 
 ## Where things are documented
 
