@@ -22,13 +22,9 @@ ssh-keygen -t ed25519 -N '' -f "$KEY" -q
 
 # --- build a raw disk: ESP + verity ext4 root-----------------------------
 truncate -s 12G "$DISK"
-sudo sfdisk "$DISK" <<'EOF'
-label: gpt
-size=1GiB, type=EF00
-type=8300
-EOF
 LOOP=$(sudo losetup -fP --show "$DISK")
 trap 'sudo umount /mnt/guest-ci /mnt/guest-ci/boot/efi 2>/dev/null; sudo losetup -d "$LOOP" 2>/dev/null || true' EXIT
+printf 'label: gpt\nsize=1GiB, type=U\ntype=L\n' | sudo sfdisk "$LOOP"
 sudo mkfs.vfat -F32 -n ESP "${LOOP}p1" >/dev/null
 sudo mkfs.ext4 -q -F -O verity -L rootfs "${LOOP}p2"
 sudo mkdir -p /mnt/guest-ci
