@@ -63,11 +63,15 @@ jobs:
           sudo apt-get install -y qemu-system-x86 ovmf cloud-image-utils \
             podman uidmap fdisk dosfstools e2fsprogs openssh-client
 
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+
       - name: Set up Python and ansible-core
         run: |
           python -m pip install --upgrade pip
           python -m pip install ansible-core
-          python -m ansible_core.cli.galaxy collection install ansible.posix
+          ansible-galaxy collection install ansible.posix
 
       - name: Boot guest
         id: boot
@@ -132,11 +136,15 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+
       - name: Set up Python and ansible-core
         run: |
           python -m pip install --upgrade pip
           python -m pip install ansible-core
-          python -m ansible_core.cli.galaxy collection install ansible.posix
+          ansible-galaxy collection install ansible.posix
 
       - name: Render pve_node role and assert contents
         run: ansible-playbook -i tests/render/inventory.yml tests/render/pve-node.yml
