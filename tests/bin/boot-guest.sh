@@ -56,14 +56,15 @@ OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd
 [ -f "$OVMF_VARS" ] || OVMF_VARS=/usr/share/OVMF/OVMF_VARS.fd
 cp "$OVMF_VARS" "$WORK/OVMF_VARS.fd"
 
-if [ -w /dev/kvm ]; then ACCEL="-accel kvm"; else ACCEL="-accel tcg"; fi
-sudo qemu-system-x86_64 -machine q35 $ACCEL -cpu qemu64 -m 3072 -smp 2 \
+if [ -w /dev/kvm ]; then ACCEL="-accel kvm"; CPU=host; else ACCEL="-accel tcg"; CPU=qemu64; fi
+sudo qemu-system-x86_64 -machine q35 $ACCEL -cpu "$CPU" -m 3072 -smp 2 \
   -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" \
   -drive if=pflash,format=raw,file="$WORK/OVMF_VARS.fd" \
   -drive if=virtio,format=raw,file="$DISK" \
   -drive if=virtio,format=raw,file="$WORK/seed.iso" \
   -netdev user,id=n0,hostfwd=tcp::${SSH_PORT}-:22 -device virtio-net-pci,netdev=n0 \
   -display none -serial file:"$WORK/serial.log" -daemonize -pidfile "$WORK/qemu.pid"
+sudo chmod 0644 "$WORK/serial.log" || true
 
 # --- wait for ssh -----------------------------------------------------------
 for i in $(seq 1 90); do
@@ -84,5 +85,5 @@ for i in $(seq 1 90); do
 done
 
 echo "guest did not come up; serial log tail:" >&2
-tail -200 "$WORK/serial.log" >&2
+tail -200 "$WORK/serial.log" >&2 || sudo tail -200 "$WORK/serial.log" >&2 || true
 exit 1

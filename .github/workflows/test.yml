@@ -82,11 +82,15 @@ jobs:
         run: tests/bin/boot-guest.sh "${{ matrix.leg }}"
 
       - name: Converge
+        env:
+          ANSIBLE_PRIVATE_KEY_FILE: ${{ env.GUEST_SSH_KEY }}
         run: |
           ansible-playbook -i tests/inventory.yml "${{ matrix.playbook }}" \
             -e @tests/fixtures/vars.yml
 
       - name: Converge again — must be idempotent
+        env:
+          ANSIBLE_PRIVATE_KEY_FILE: ${{ env.GUEST_SSH_KEY }}
         run: |
           set -o pipefail
           ansible-playbook -i tests/inventory.yml "${{ matrix.playbook }}" \
@@ -98,18 +102,24 @@ jobs:
           fi
 
       - name: Verify
+        env:
+          ANSIBLE_PRIVATE_KEY_FILE: ${{ env.GUEST_SSH_KEY }}
         run: ansible-playbook -i tests/inventory.yml "${{ matrix.verify }}"
 
       # The advertisement code path is covered here, off-network, with a
       # stubbed tailscale binary. CI never joins the tailnet.
       - name: Stage stubbed tailscale on the guest
         if: matrix.leg == 'svc-core'
+        env:
+          ANSIBLE_PRIVATE_KEY_FILE: ${{ env.GUEST_SSH_KEY }}
         run: |
           ansible -i tests/inventory.yml ci -m ansible.builtin.copy \
             -a "src=tests/bin/fake-tailscale.sh dest=/tmp/fake-tailscale mode=0755"
 
       - name: Converge svc-core with stubbed tailscale
         if: matrix.leg == 'svc-core'
+        env:
+          ANSIBLE_PRIVATE_KEY_FILE: ${{ env.GUEST_SSH_KEY }}
         run: |
           ansible-playbook -i tests/inventory.yml playbooks/svc-core.yml \
             -e @tests/fixtures/vars.yml \
@@ -118,6 +128,8 @@ jobs:
 
       - name: Advertisement path is correct (stubbed)
         if: matrix.leg == 'svc-core'
+        env:
+          ANSIBLE_PRIVATE_KEY_FILE: ${{ env.GUEST_SSH_KEY }}
         run: ansible-playbook -i tests/inventory.yml tests/verify/services-stub.yml
 
       - name: Upload serial log on failure
