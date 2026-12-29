@@ -5,11 +5,11 @@
   vars:
     verify_units: [jellyfin, navidrome, audiobookshelf]
     verify_files:
-      - path: /etc/containers/systemd/jellyfin.container
+      - path: /home/core/.config/containers/systemd/jellyfin.container
         regexp: "jellyfin/jellyfin"
-      - path: /etc/containers/systemd/navidrome.container
+      - path: /home/core/.config/containers/systemd/navidrome.container
         regexp: "navidrome"
-      - path: /etc/containers/systemd/audiobookshelf.container
+      - path: /home/core/.config/containers/systemd/audiobookshelf.container
         regexp: "audiobookshelf"
   tasks:
     - name: Run common verification tasks

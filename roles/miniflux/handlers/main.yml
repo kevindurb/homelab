@@ -1,12 +1,32 @@
 ---
 - name: restart miniflux-postgres
-  ansible.builtin.systemd:
-    name: miniflux-postgres.service
-    state: restarted
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - core
+      - --
+      - env
+      - XDG_RUNTIME_DIR=/run/user/1000
+      - systemctl
+      - --user
+      - restart
+      - miniflux-postgres.service
+  changed_when: true
   when: quadlet_autostart | default(true) | bool
 
 - name: restart miniflux
-  ansible.builtin.systemd:
-    name: miniflux.service
-    state: restarted
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - core
+      - --
+      - env
+      - XDG_RUNTIME_DIR=/run/user/1000
+      - systemctl
+      - --user
+      - restart
+      - miniflux.service
+  changed_when: true
   when: quadlet_autostart | default(true) | bool

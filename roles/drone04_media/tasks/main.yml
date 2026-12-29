@@ -4,6 +4,22 @@
 # CoreOS), NOT in CI's guest VM — the quadlet *rendering* is exercised in
 # CI by the misc leg; /dev pass-through and the web UI are staging matters.
 #
+- name: Ensure optical/SCSI device groups exist
+  ansible.builtin.group:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - cdrom
+    - disk
+
+- name: Add core user to optical/SCSI device groups
+  ansible.builtin.user:
+    name: core
+    groups:
+      - cdrom
+      - disk
+    append: true
+
 # Path layout: /media is the NFS export root. Rips land under /media/rips.
 - name: Create makemkv directories
   ansible.builtin.file:

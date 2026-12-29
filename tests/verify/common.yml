@@ -3,27 +3,55 @@
 # Inputs:
 #   verify_units  - list of quadlet unit names to check (e.g. ["pocket-id"])
 #   verify_files  - list of {path, regexp} checked with slurp+assert
+#
+# All quadlets run as the core user's user manager (linger must be enabled),
+# so unit assertions go through `systemctl --user` with the user's runtime dir.
 
-- name: quadlet-generated units are wired for boot
+- name: core user lingers (user manager starts at boot)
   ansible.builtin.stat:
-    path: "/run/systemd/generator/multi-user.target.wants/{{ item }}.service"
+    path: /var/lib/systemd/linger/core
+  register: core_linger
+
+- name: core linger marker present
+  ansible.builtin.assert:
+    that: core_linger.stat.exists
+    fail_msg: "/var/lib/systemd/linger/core missing — user services won't start at boot"
+
+- name: quadlet-generated units are wired into core's default.target
+  ansible.builtin.stat:
+    path: "/run/user/1000/systemd/generator/default.target.wants/{{ item }}.service"
   loop: "{{ verify_units | default([]) }}"
   register: gen_wants
   changed_when: false
 
-- name: units are wired into multi-user.target
+- name: units are wired into default.target
   ansible.builtin.assert:
     that: "item.stat.exists"
-    fail_msg: "{{ item.item }}.service missing from generator wants dir"
+    fail_msg: "{{ item.item }}.service missing from core's generator wants dir"
   loop: "{{ gen_wants.results | default([]) }}"
   when: (verify_units | default([])) | length > 0
 
-- name: unit files exist (quadlet generator parsed them)
-  ansible.builtin.command: "systemctl cat {{ item }}.service"
+- name: unit files exist and parse (quadlet generator accepted them)
+  ansible.builtin.command:
+    argv: [runuser, -u, core, --, env, XDG_RUNTIME_DIR=/run/user/1000, systemctl, --user, cat, "{{ item }}.service"]
   loop: "{{ verify_units | default([]) }}"
   register: unit_cat
   changed_when: false
   failed_when: unit_cat.rc != 0
+
+- name: no system-scope copies of the quadlet units exist
+  ansible.builtin.command: systemctl cat {{ item }}.service
+  register: sys_unit_cat
+  loop: "{{ verify_units | default([]) }}"
+  changed_when: false
+  failed_when: false
+
+- name: system manager does not know the quadlet units
+  ansible.builtin.assert:
+    that: item.rc != 0
+    fail_msg: "{{ item.item }}.service leaked into the system manager; quadlets must be user units"
+  loop: "{{ sys_unit_cat.results | default([]) }}"
+  when: (verify_units | default([])) | length > 0
 
 - name: tailscaled is up but not enrolled
   ansible.builtin.command: systemctl is-active tailscaled

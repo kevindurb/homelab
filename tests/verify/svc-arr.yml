@@ -5,11 +5,11 @@
   vars:
     verify_units: [sonarr, radarr, prowlarr, bazarr, qbittorrent, seerr]
     verify_files:
-      - path: /etc/containers/systemd/sonarr.container
+      - path: /home/core/.config/containers/systemd/sonarr.container
         regexp: "home-operations/sonarr"
-      - path: /etc/containers/systemd/qbittorrent.container
+      - path: /home/core/.config/containers/systemd/qbittorrent.container
         regexp: "6881:6881"
-      - path: /etc/containers/systemd/seerr.container
+      - path: /home/core/.config/containers/systemd/seerr.container
         regexp: "seerr-team/seerr"
   tasks:
     - name: Run common verification tasks

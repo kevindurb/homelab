@@ -56,7 +56,7 @@
       - serve
       - "--service=svc:{{ item.name }}"
       - "--tcp={{ item.port }}"
-      - "tcp://127.0.0.1:{{ item.port }}"
+      - "tcp://127.0.0.1:{{ item.target_port | default(item.port) }}"
   loop: "{{ tailscale_tcp_services | default([]) }}"
   when: tailscale_enroll | bool
   changed_when: false

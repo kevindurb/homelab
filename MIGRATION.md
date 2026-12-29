@@ -71,7 +71,9 @@ Notes:
   is restored from the last vzdump; a whole-cluster loss restores from
   `rust/pre-pve` until that's deleted post-soak, then from vzdump archives.
 - **No Kubernetes anywhere.** All guests get systemd + quadlets; config comes
-  from this repo via Ansible.
+  from this repo via Ansible. Quadlets run rootless as the unprivileged
+  `core` user (uid/gid 1000, matching the NFS export's ownership); the
+  system instance carries no app units. See the `rootless-quadlets` change.
 - **Guest type:** one bootc VM per guest for everything, including HAOS
   (which stays an HAOS appliance image). Guests boot
   `ghcr.io/kevindurb/guest` (fedora-bootc + tailscale + podman + cloud-init);

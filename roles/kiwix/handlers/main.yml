@@ -1,6 +1,16 @@
 ---
 - name: restart kiwix
-  ansible.builtin.systemd:
-    name: kiwix.service
-    state: restarted
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - core
+      - --
+      - env
+      - XDG_RUNTIME_DIR=/run/user/1000
+      - systemctl
+      - --user
+      - restart
+      - kiwix.service
+  changed_when: true
   when: quadlet_autostart | default(true) | bool

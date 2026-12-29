@@ -19,7 +19,7 @@
         that:
           - "'up --ssh --hostname=' in (calls.content | b64decode)"
           - "'--service=svc:idp --https=443 http://127.0.0.1:1411' in (calls.content | b64decode)"
-          - "'--service=svc:smtp-relay --tcp=25 tcp://127.0.0.1:25' in (calls.content | b64decode)"
+          - "'--service=svc:smtp-relay --tcp=25 tcp://127.0.0.1:2525' in (calls.content | b64decode)"
         fail_msg: >-
           expected advertisement commands in tailscale stub log, got:
           {{ calls.content | b64decode }}

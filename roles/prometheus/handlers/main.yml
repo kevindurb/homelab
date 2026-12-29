@@ -1,6 +1,16 @@
 ---
 - name: restart prometheus
-  ansible.builtin.systemd:
-    name: prometheus.service
-    state: restarted
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - core
+      - --
+      - env
+      - XDG_RUNTIME_DIR=/run/user/1000
+      - systemctl
+      - --user
+      - restart
+      - prometheus.service
+  changed_when: true
   when: quadlet_autostart | default(true) | bool

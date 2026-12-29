@@ -24,7 +24,7 @@
     quadlet_unit: smtp-relay
     quadlet_image: "ghcr.io/foxcpp/maddy@sha256:f2396d08bad7cc3e2ec76422530a6310644ac03d435093991150486a791b08a2"
     quadlet_description: maddy SMTP relay
-    quadlet_ports: ["25:25"]
+    quadlet_ports: ["2525:25"]
     quadlet_volumes:
       - /srv/smtp-relay/maddy.conf:/data/maddy.conf:ro,z
       - /srv/smtp-relay/cache:/cache:z

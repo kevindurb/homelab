@@ -4,6 +4,11 @@
 # for rips. Usage: handbrake-transcode "Movies/Title/file.mkv"
 set -euo pipefail
 
+# Rootless: always run the container as core (uid 1000 matches NFS ownership).
+if [ "$(id -u)" -eq 0 ]; then
+  exec runuser -u core -- "$0" "$@"
+fi
+
 input="${1:?usage: handbrake-transcode <path-relative-to-/media>}"
 preset="${2:-Super HQ 2160p60 4K HEVC Surround}"
 output="transcoded/${input%.*}.mp4"

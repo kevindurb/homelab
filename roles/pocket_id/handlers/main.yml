@@ -1,6 +1,16 @@
 ---
 - name: restart pocket-id
-  ansible.builtin.systemd:
-    name: pocket-id.service
-    state: restarted
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - core
+      - --
+      - env
+      - XDG_RUNTIME_DIR=/run/user/1000
+      - systemctl
+      - --user
+      - restart
+      - pocket-id.service
+  changed_when: true
   when: quadlet_autostart | default(true) | bool

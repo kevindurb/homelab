@@ -7,9 +7,9 @@
     verify_files:
       - path: /etc/containers/env/immich-server.env
         regexp: 'DB_HOSTNAME="immich-postgres"'
-      - path: /etc/containers/systemd/immich-postgres.container
+      - path: /home/core/.config/containers/systemd/immich-postgres.container
         regexp: "immich-app/postgres@sha256:"
-      - path: /etc/containers/systemd/immich-server.container
+      - path: /home/core/.config/containers/systemd/immich-server.container
         regexp: "immich-server"
   tasks:
     - name: Run common verification tasks

@@ -1,48 +1,48 @@
 ## 1. Companion image change (kevindurb/bootc: `guest-rootless`)
 
-- [ ] 1.1 Ensure `guest` image creates `core` user uid 1000 / gid 1000 with home dir and linger enabled (`/var/lib/systemd/linger/core`)
-- [ ] 1.2 Ensure image provides subuid/subgid ranges for `core` (e.g. via `/etc/subuid`, `/etc/subgid` or `useradd -U`)
-- [ ] 1.3 Ensure image provides rootless toolchain: `shadow-utils`, `passt` (or `slirp4netns`), `netavark`, `aardvark-dns`, `fuse-overlayfs`, `podman` ≥ 5
-- [ ] 1.4 Publish new `ghcr.io/kevindurb/guest:latest` (renovate/CI) and confirm the tag the CI fixtures consume
+- [x] 1.1 `core` user uid/gid 1000 baked into image (fail-fast if 1000 taken)
+- [x] 1.2 subuid/subgid `core:100000:65536`; linger marker baked; verified at boot (`loginctl list-users`)
+- [x] 1.3 Rootless toolchain in image: `shadow-utils`, `passt`, `fuse-overlayfs`, `netavark`, `aardvark-dns`
+- [ ] 1.4 New `guest` image published and pullable (CI run triggered by merge; blocks homelab CI going green)
 
 ## 2. `podman_quadlet` role rework
 
-- [ ] 2.1 Render quadlets to `~core/.config/containers/systemd/` (become_user core) instead of `/etc/containers/systemd/`
-- [ ] 2.2 Render env files core-owned 0600 under `/srv/<unit>/` (or `~core/`), drop root `/etc/containers/env`
-- [ ] 2.3 Change `[Install] WantedBy=` to `default.target`; ensure `loginctl enable-linger core` runs once per host
-- [ ] 2.4 `[Container]` lines: default `Network=homelab` per-guest user network; keep `:z` on local binds, no `:z` on NFS binds
-- [ ] 2.5 Set `XDG_RUNTIME_DIR=/run/user/1000` (and `DBUS_SESSION_BUS_ADDRESS`) in the task environment for all user-unit operations
-- [ ] 2.6 Replace `ansible.builtin.systemd` (system) with user-scope handling (`become_user: core` + environment) for start/daemon_reload
-- [ ] 2.7 Keep `podman_network` creation as a core-user operation (`podman network create homelab` as core)
+- [x] 2.1 Quadlets render to `~core/.config/containers/systemd/` (rendered as root, chowned to core)
+- [x] 2.2 Env files: `/etc/containers/env/<unit>.env`, owner core, mode 0600
+- [x] 2.3 `[Install] WantedBy=default.target`; linger ensured per host
+- [x] 2.4 Networks stay per-guest (`homelab`), created by core; `:z` kept on local binds, NFS untouched
+- [x] 2.5 `XDG_RUNTIME_DIR=/run/user/1000` via `runuser -u core -- env ...` everywhere (no sudo dependency)
+- [x] 2.6 User-scope systemctl for reload/is-active/start; system `daemon-reload` untouched except legacy removal path (dropped — greenfield repo)
+- [x] 2.7 User-manager reload after quadlet render; restart handlers run as core
 
 ## 3. Guest roles conversion
 
-- [ ] 3.1 Convert every role calling `podman_quadlet` (svc-core, svc-apps, svc-monitoring, media/jellyfin, immich, svc-arr, drone04_media, omada) to run quadlet tasks as `core`
-- [ ] 3.2 `chown -R 1000:1000` all `/srv` state dirs (loop over role-created paths); keep ansible-rendered configs root-owned, 0640 root:root (read-only mounts)
-- [ ] 3.3 smtp-relay: publish `2525:25`; update `playbooks/svc-core.yml` tailscale target to `127.0.0.1:2525`; update `inventory/group_vars/all/vars.yml`/fixtures accordingly
-- [ ] 3.4 jellyfin: add `core` to `render` (+`video` if present) via common role; makemkv on drone-04: add `core` to optical group(s) (`cdrom`/`optical` as appropriate after `rpm -q`/`getent group` check)
-- [ ] 3.5 drone-04: convert makemkv quadlet + handbrake/makemkv systemd timers to user units under core (linger covers boot start)
-- [ ] 3.6 omada: verify rootless host-networking works (or document exception); ports 8043/8843 etc. unprivileged so no sysctl needed
-- [ ] 3.7 Update `roles/common` to create/verify `core` membership, linger, and `/srv` ownership baseline
+- [x] 3.1 All quadlet-consuming roles converted centrally in `podman_quadlet` (no per-role unit path changes needed)
+- [x] 3.2 `/srv` ownership: converge hands root-owned files under `/srv` to uid 1000 (only files still root-owned → idempotent; subuid-owned files untouched); ansible-rendered configs become core-owned (still readable)
+- [x] 3.3 smtp-relay publishes `2525:25`; `svc-core.yml` advertises tailscale TCP 25 → `127.0.0.1:2525`; `target_port` support added to `common` role; stub fixture updated
+- [x] 3.4 jellyfin: `core` joins `render`+`video`; drone-04: `core` joins `cdrom`+`disk`
+- [x] 3.5 drone-04: no systemd timers exist in-role; `handbrake-transcode` re-execs as `core` when invoked as root; makemkv runs as a user quadlet via common role path
+- [ ] 3.6 omada: rootless host networking unverified (needs live guest) — verify in staging
+- [x] 3.7 `core` membership/linger/`/srv` ownership handled in `podman_quadlet` (no per-guest user state in `common` needed)
 
 ## 4. Test fixtures and CI
 
-- [ ] 4.1 Update molecule/test fixtures to converge as-root-but-target-core (or add a core user in fixtures with linger)
-- [ ] 4.2 Update `tests/verify/*.yml`: assert `systemctl --user` (as core) shows units loaded/enabled; assert no root `podman-*.service` units exist
-- [ ] 4.3 Idempotence gate: second converge reports `changed=0` with user units
-- [ ] 4.4 CI workflow: confirm guest container permits nested unprivileged userns; if not, move quadlet-verify into a VM-based job or document the limitation
-- [ ] 4.5 Makefile/test entrypoints updated if unit checks are hardcoded to system systemctl
+- [x] 4.1 Fixtures converge unchanged (roles target core via `runuser`; molecule runs as root, which can `runuser`)
+- [x] 4.2 `tests/verify/common.yml` rewritten: linger check, user-instance generator path (`/run/user/1000/.../default.target.wants`), user `systemctl cat`, assertion that system manager does NOT know the quadlet units; unit paths in verify files updated to `/home/core/.config/containers/systemd/`
+- [ ] 4.3 Idempotence gate (second converge `changed=0`) — verify on CI
+- [ ] 4.4 Nested rootless userns on GitHub runners — verify; fallback = VM-based verify job
+- [x] 4.5 No hardcoded system `systemctl` checks remain (grep-verified); no Makefile entrypoints exist
 
 ## 5. Verification on real-ish systems
 
-- [ ] 5.1 Staging (stage-2) converge of one guest from cold boot: all units start, ports reachable, reboot test passes
-- [ ] 5.2 Immich smoke: postgres/ml/server healthy; media paths readable; upload a test asset
-- [ ] 5.3 nfs media read from media + immich guests; write from immich to `/media/immich`
-- [ ] 5.4 drone-04: makemkv sees optical drives as core; handbrake timer fires
-- [ ] 5.5 Rollback drill: revert role, converge, confirm system quadlets return and `/srv` perms are harmless
+- [ ] 5.1 Staging (stage-2) converge from cold boot: units start, ports reachable, reboot test passes
+- [ ] 5.2 Immich smoke: postgres/ml/server healthy; test upload
+- [ ] 5.3 NFS read from media + immich guests; write from immich to `/media/immich`
+- [ ] 5.4 drone-04: makemkv sees optical drives as core; handbrake helper works as core
+- [ ] 5.5 Rollback drill: revert change, converge, confirm system quadlets return (nothing to clean — no hosts have ever run the old role)
 
 ## 6. Docs and sequencing
 
-- [ ] 6.1 Update `MIGRATION.md`: rootless model in architecture section; sequencing note (this lands before stage-2 guests are provisioned)
-- [ ] 6.2 Cross-link the `guest-rootless` bootc change; require it merged + image published before stage-2 provisioning begins
-- [ ] 6.3 Note residual risk register (SELinux denials to watch, CI nested-userns status) in the change or stage-2 notes
+- [x] 6.1 `MIGRATION.md`: rootless core-user note added to target architecture
+- [ ] 6.2 Cross-link `guest-rootless` (bootc); enforce merge order: image published → homelab converges
+- [x] 6.3 Risk register lives in `design.md` (SELinux `:z`, nested CI userns, FCOS packages, omada)

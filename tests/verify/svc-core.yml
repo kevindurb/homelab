@@ -5,7 +5,7 @@
   vars:
     verify_units: [pocket-id, smtp-relay]
     verify_files:
-      - path: /etc/containers/systemd/pocket-id.container
+      - path: /home/core/.config/containers/systemd/pocket-id.container
         regexp: "ghcr.io/pocket-id/pocket-id"
       - path: /etc/containers/env/pocket-id.env
         regexp: 'ENCRYPTION_KEY=ci-dummy-'

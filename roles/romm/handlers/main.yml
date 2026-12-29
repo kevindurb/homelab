@@ -1,18 +1,48 @@
 ---
 - name: restart romm-mariadb
-  ansible.builtin.systemd:
-    name: romm-mariadb.service
-    state: restarted
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - core
+      - --
+      - env
+      - XDG_RUNTIME_DIR=/run/user/1000
+      - systemctl
+      - --user
+      - restart
+      - romm-mariadb.service
+  changed_when: true
   when: quadlet_autostart | default(true) | bool
 
 - name: restart romm-valkey
-  ansible.builtin.systemd:
-    name: romm-valkey.service
-    state: restarted
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - core
+      - --
+      - env
+      - XDG_RUNTIME_DIR=/run/user/1000
+      - systemctl
+      - --user
+      - restart
+      - romm-valkey.service
+  changed_when: true
   when: quadlet_autostart | default(true) | bool
 
 - name: restart romm
-  ansible.builtin.systemd:
-    name: romm.service
-    state: restarted
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - core
+      - --
+      - env
+      - XDG_RUNTIME_DIR=/run/user/1000
+      - systemctl
+      - --user
+      - restart
+      - romm.service
+  changed_when: true
   when: quadlet_autostart | default(true) | bool

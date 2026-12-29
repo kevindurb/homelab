@@ -1,26 +1,68 @@
 ---
-- name: Ensure quadlet and env directories exist
+# All quadlets run rootless as the `core` user (uid/gid 1000, baked into the
+# guest image with linger enabled). Paths:
+#   units : /home/core/.config/containers/systemd/<unit>.container
+#   env   : /etc/containers/env/<unit>.env (core-owned, 0600)
+# Ansible renders as root and hands ownership to core; rootless operations
+# go through `runuser -u core` (no sudo in the guest image).
+
+- name: Assert the core user exists with the expected uid
+  ansible.builtin.command: id -u core
+  register: core_uid
+  changed_when: false
+  failed_when: core_uid.stdout != "1000"
+
+- name: Ensure core's linger marker exists (start user manager at boot)
   ansible.builtin.file:
-    path: "{{ item.path }}"
-    state: directory
+    path: /var/lib/systemd/linger/core
+    state: touch
     owner: root
     group: root
-    mode: "{{ item.mode }}"
-  loop:
-    - { path: /etc/containers/systemd, mode: "0755" }
-    - { path: /etc/containers/env, mode: "0750" }
+    mode: "0644"
 
-- name: Ensure podman network exists
+- name: Ensure core's quadlet directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "1000"
+    group: "1000"
+    mode: "0750"
+  loop:
+    - /home/core/.config
+    - /home/core/.config/containers
+    - /home/core/.config/containers/systemd
+
+- name: Ensure env dir exists
+  ansible.builtin.file:
+    path: /etc/containers/env
+    state: directory
+    mode: "0755"
+
+- name: Stat /srv
+  ansible.builtin.stat:
+    path: /srv
+  register: srv_stat
+
+- name: Hand root-owned files under /srv to core
+  # Containers map uid 0 -> host uid 1000, so all of /srv must be writable by
+  # core. Only files still owned by root are touched, so container-created
+  # subuid-owned files and repeat runs are unaffected.
+  ansible.builtin.command: find /srv -mindepth 1 -uid 0 -exec chown -h 1000:1000 {} + -print
+  register: srv_chown
+  changed_when: srv_chown.stdout | trim | length > 0
+  when: srv_stat.stat.exists
+
+- name: Check core's podman network
   ansible.builtin.command:
-    cmd: podman network exists {{ quadlet_network }}
+    argv: [runuser, -u, core, --, env, XDG_RUNTIME_DIR=/run/user/1000, podman, network, exists, "{{ quadlet_network }}"]
   register: quadlet_net_check
   changed_when: false
   failed_when: false
   when: quadlet_network not in ["", "host", "none"]
 
-- name: Create podman network
+- name: Create core's podman network
   ansible.builtin.command:
-    cmd: podman network create {{ quadlet_network }}
+    argv: [runuser, -u, core, --, env, XDG_RUNTIME_DIR=/run/user/1000, podman, network, create, "{{ quadlet_network }}"]
   when:
     - quadlet_network not in ["", "host", "none"]
     - quadlet_net_check.rc | default(1) != 0
@@ -30,8 +72,8 @@
   ansible.builtin.template:
     src: env.j2
     dest: "/etc/containers/env/{{ quadlet_unit }}.env"
-    owner: root
-    group: root
+    owner: "1000"
+    group: "1000"
     mode: "0600"
   when: quadlet_env_file or (quadlet_env | length > 0) or (quadlet_env_extra | length > 0)
   notify: "restart {{ quadlet_unit }}"
@@ -39,23 +81,53 @@
 - name: Render quadlet unit
   ansible.builtin.template:
     src: quadlet.container.j2
-    dest: "/etc/containers/systemd/{{ quadlet_unit }}.container"
-    owner: root
-    group: root
+    dest: "/home/core/.config/containers/systemd/{{ quadlet_unit }}.container"
+    owner: "1000"
+    group: "1000"
     mode: "0644"
   notify: "restart {{ quadlet_unit }}"
 
-- name: Reload systemd so the quadlet generator materialises the unit
-  ansible.builtin.systemd:
-    daemon_reload: true
+- name: Reload core's user manager so the quadlet generator materialises the unit
+  ansible.builtin.command:
+    argv: [runuser, -u, core, --, env, XDG_RUNTIME_DIR=/run/user/1000, systemctl, --user, daemon-reload]
+  changed_when: false
 
 # Quadlet units are 'generated' and cannot be enabled with systemctl enable.
-# The generator links them into multi-user.target.wants at every daemon-reload
-# (from the [Install] section of the .container file), which is what starts
-# them at boot. No enable step exists by design.
+# The generator links them into default.target.wants in core's user manager,
+# which linger keeps running without a login. No enable step exists by design.
 
-- name: Start unit when autostart is enabled
-  ansible.builtin.systemd:
-    name: "{{ quadlet_unit }}.service"
-    state: started
+- name: Check whether the unit is active
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - core
+      - --
+      - env
+      - XDG_RUNTIME_DIR=/run/user/1000
+      - systemctl
+      - --user
+      - is-active
+      - "{{ quadlet_unit }}.service"
+  register: quadlet_is_active
+  changed_when: false
+  failed_when: false
   when: quadlet_autostart
+
+- name: Start unit when not active
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - core
+      - --
+      - env
+      - XDG_RUNTIME_DIR=/run/user/1000
+      - systemctl
+      - --user
+      - start
+      - "{{ quadlet_unit }}.service"
+  when:
+    - quadlet_autostart
+    - quadlet_is_active.rc != 0
+  changed_when: true
