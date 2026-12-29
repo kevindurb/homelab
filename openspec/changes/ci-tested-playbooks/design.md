@@ -5,11 +5,12 @@ only executable checks any playbook could get were `yamllint`, `ansible-lint`,
 and `--syntax-check` — all pre-execution. The homelab is also changing guest
 type: service guests become bootc VMs booted from `ghcr.io/kevindurb/guest`
 (Fedora-based; see `kevindurb/bootc` change `guest-image`) instead of Debian
-LXCs. Because that image is a bootable OCI artifact, CI can boot the exact
-artifact production will boot and run the real playbooks against it over
-SSH. The `pve-boottest.yml` workflow in the bootc repo already proves the
-QEMU-on-ubuntu-latest pattern (boot, wait for console/login, SSH in, run
-checks); this change applies the same pattern to every guest class.
+LXCs. CI runs the real playbooks against the exact artifact production will boot.
+An earlier iteration of this change booted the image under QEMU in the
+runner; that moved to the bootc repo (which owns the image build), while
+this repo converges it as a privileged systemd container via molecule's
+podman driver — fast enough to run on every relevant PR, and honest about
+what it proves (plays converge; the VM boot itself is proven in bootc).
 
 ## Goals / Non-Goals
 
@@ -108,11 +109,13 @@ checks); this change applies the same pattern to every guest class.
 
 - [Floating `:latest` breaks CI without any local change] → weekly cron
   surfaces it on this repo's schedule; fix forward in the image repo.
-- [GHA free-tier minutes burned on QEMU boots] → path filters + weekly
-  cron; legs target ≤6 min each; TCG fallback is slower — if KVM is ever
-  unavailable on the runner, jobs get slow, not wrong.
-- [cloud-localds/seed format drifts] → seed creation is three lines and
-  pinned to `cloud-image-utils`; failure is loud and immediate.
+- [GHA free-tier minutes burned on leg runtime] → path filters + weekly
+  cron; observed legs run ~2.5–8 min; svc-apps is the long pole — split or
+  trim it if the bill hurts.
+- [Podman-in-container diverges from the real VM] → the ostree units are
+  masked via `/dev/null` bind mounts (they remount empty `/var` in a
+  container); the bootc repo's VM boot test covers what the container
+  cannot (ostree deployment, seed handling).
 - [Fixtures drift from the real vault schema] → converge fails on undefined
   vars; the fix is one new line in both files. Convention documented in
   `tests/fixtures/group_vars/all.yml` header.

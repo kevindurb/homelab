@@ -23,13 +23,13 @@ that proves it works, before any hardware does.
   appliance as before. Ansible configures; it no longer installs packages
   (the image owns those). **BREAKING** relative to MIGRATION.md and the
   stage-2 change's assumptions.
-- **New CI workflow** (`.github/workflows/test.yml`, "guest-vm-tests"):
-  pulls `ghcr.io/kevindurb/guest:latest`, installs it to a raw disk with
-  `bootc install`, attaches a cloud-init NoCloud seed (ephemeral SSH key,
-  test hostname), boots it under QEMU on the runner, waits for SSH,
-  converges the playbook subset under test, then asserts (units enabled,
-  configs rendered) and re-converges to prove idempotence. Per-guest-class
-  matrix legs; docs-only changes skip it.
+- **New CI workflow** (`.github/workflows/test.yml`): runs one molecule
+  scenario per guest class — a privileged systemd podman container from
+  `ghcr.io/kevindurb/guest:latest` — converges the playbook subset, then
+  asserts (units enabled, configs rendered) and re-converges to prove
+  idempotence. Docs-only changes skip the legs. The full VM boot check
+  (raw disk, bootc install, cloud-init) lives in the bootc repo, which
+  owns the image.
 - **Tailscale Services**: every app is advertised on the tailnet as its
   own Service (`radarr.beaver-cloud.ts.net`, not
   `svc-arr.beaver-cloud.ts.net:7878`) — same DNS shape as the k8s ingress.
@@ -61,8 +61,8 @@ that proves it works, before any hardware does.
 ## Capabilities
 
 ### New Capabilities
-- `guest-vm-ci`: Boot-testing of the guest playbooks in GitHub Actions —
-  boot the real guest image in QEMU per matrix leg, converge, assert,
+- `guest-vm-ci`: Converging the guest playbooks against the real guest
+  image in GitHub Actions — per matrix leg, converge, assert,
   idempotence-check, and merge-gate on the result.
 
 ### Modified Capabilities
@@ -73,14 +73,14 @@ semantics)
 
 ## Impact
 
-- New: `.github/workflows/test.yml`, `tests/` (seed generation, inventory,
-  fixtures, per-leg verify plays), `roles/<service>/` × ~25 roles,
+- New: `.github/workflows/test.yml`, `molecule/` (one scenario per guest
+  class), `tests/fixtures/`, `tests/verify/`, `roles/<service>/` × ~25 roles,
   `playbooks/` per-guest-class playbooks wired for the matrix.
 - Modified: `MIGRATION.md` (guest topology, sizing notes, staging
   procedure becomes bootc-install + clone), `openspec/changes/stage-2-staging-cluster/*`
   (LXC → VM references), `README.md` (test docs).
 - New runtime dependency: the guest image (`kevindurb/bootc` `guest-image`
   change) must land and publish first; CI tracks `:latest` by design.
-- GHA minutes: one QEMU boot per matrix leg (~6–8 legs, path-filtered) —
-  material against the 2,000 free-tier minutes; keep legs lean.
+- GHA minutes: eight molecule legs (path-filtered), ~3–8 min each —
+  watch free-tier minutes; collapse legs if they get heavy.
 - No PVE hosts, no staging nodes, and no tailnet are touched by this change.

@@ -5,33 +5,34 @@
 Defines how this repository proves in CI — without any hardware or a live
 tailnet — that its Ansible guest playbooks converge on a virgin machine
 to the state the repo declares. The artifact under test is the real
-production guest image (`ghcr.io/kevindurb/guest`), booted per run.
+production guest image (`ghcr.io/kevindurb/guest`), booted per run as a
+privileged systemd container.
 
 ## ADDED Requirements
 
-### Requirement: Guest playbooks converge in CI from a cold boot
-Every guest-facing playbook SHALL, when run against a fresh VM booted from
-`ghcr.io/kevindurb/guest:latest` with an ephemeral cloud-init seed, complete
-successfully with no manual intervention.
+### Requirement: Guest playbooks converge in CI from a cold start
+Every guest-facing playbook SHALL, when run against a fresh container
+started from `ghcr.io/kevindurb/guest:latest`, complete successfully with
+no manual intervention.
 
-#### Scenario: Cold-boot converge
+#### Scenario: Cold-start converge
 - **WHEN** the CI workflow runs a guest matrix leg on a clean checkout
-- **THEN** a VM is created from the current `:latest` guest image
+- **THEN** a container is started from the current `:latest` guest image
+  with the ostree deployment machinery masked (`/dev/null` bind mounts)
 - **AND** an Ansible converge of that leg's playbook completes with zero
   failed tasks
 
-#### Scenario: Identity comes from the seed, not the image
-- **WHEN** the VM boots in CI
-- **THEN** it authenticates the runner via a cloud-init seed containing a
-  throwaway key and a per-leg hostname, and no host key or credential is
-  reused from the image itself
+#### Scenario: Connection is self-contained
+- **WHEN** the container starts in CI
+- **THEN** ansible reaches it via the podman connection plugin (no SSH, no
+  host keys, no cloud-init seed), and no credential enters the image
 
 ### Requirement: Convergence is idempotent
 After the first successful converge, re-running the same playbook SHALL
 report zero changed tasks.
 
 #### Scenario: Second run changes nothing
-- **WHEN** the converge is run a second time in the same VM
+- **WHEN** the converge is run a second time in the same container
 - **THEN** the PLAY RECAP shows `changed=0` for the host and the job fails
   otherwise
 
@@ -83,11 +84,11 @@ PVE host.
 ### Requirement: The gate is binding but scoped
 The workflow SHALL block merging on failure for changes under `roles/`,
 `playbooks/`, `tests/`, `inventory/`, and `group_vars/`; documentation-only
-changes SHALL NOT trigger the QEMU legs.
+changes SHALL NOT trigger the guest legs.
 
-#### Scenario: Docs-only PR stays green without booting VMs
+#### Scenario: Docs-only PR stays green without running guest legs
 - **WHEN** a PR touches only Markdown files
-- **THEN** the guest-VM legs are skipped and the required checks still pass
+- **THEN** the guest legs are skipped and the required checks still pass
 
 #### Scenario: Broken role blocks merge
 - **WHEN** a PR breaks a guest role such that the converge or idempotence

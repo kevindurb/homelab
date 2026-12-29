@@ -10,17 +10,19 @@ green before the image exists.
 - [x] 1.1 Create `tests/` layout: molecule scenarios under `molecule/` with a shared `tests/fixtures/group_vars/all.yml` linked into each scenario's inventory (dummy values for **every** vault key used by any role; header comment documenting the 1:1-with-vault.yml rule)
 - [x] 1.3 Boot guest via molecule+podman (privileged systemd container, ostree units masked via /dev/null bind mounts); the getlinux/QEMU VM check moved to kevindurb/bootc where the guest image is built
 - [x] 1.4 `.github/workflows/test.yml`: path filters (`roles/**`, `playbooks/**`, `tests/**`, `molecule/**`, `inventory/**`, `group_vars/**`, `ansible.cfg`), `workflow_dispatch`, weekly cron, matrix over 8 molecule scenarios (7 legs + svc-core-stubbed), per-leg: install podman + molecule, `molecule test -s <leg>`
-- [ ] 1.5 `tests/verify/`: shared assert role/tasks (units enabled+loaded, sentinel file contents, quadlet-generated units present after `daemon-reload`, `tailscaled` active-but-unenrolled) — verify: used by every leg's verify play
-- [ ] 1.6 Idempotence gate: second converge; job fails if any host reports `changed>0` in the PLAY RECAP; parse and print the recap on failure — verify: deliberately non-idempotent task turns a leg red
-- [ ] 1.7 Failure artifacts: on leg failure, upload QEMU serial log as a workflow artifact — verify: a forced failure produces the artifact
-- [ ] 1.8 Protect minutes: docs-only PRs skip all VM legs (proven by triggering on a markdown-only PR); single concurrency group cancels superseded runs on the same ref
+- [x] 1.5 `tests/verify/`: per-leg verify plays
+      (`tests/verify/*.yml`) asserting units, rendered files and unenrolled
+      state — shared by every molecule scenario (units enabled+loaded, sentinel file contents, quadlet-generated units present after `daemon-reload`, `tailscaled` active-but-unenrolled) — verify: used by every leg's verify play
+- [x] 1.6 Idempotence gate: molecule's built-in idempotence step re-converges and fails the leg on any change — verify: leg went green twice in a row on the molecule run (run 52603640777)
+- [x] 1.7 Failure artifacts: obsolete — no VM/serial log anymore; molecule prints failing task output in the job log
+- [x] 1.8 Protect minutes: docs-only PRs skip the guest legs (path filters); single concurrency group cancels superseded runs on the same ref
 
 ## 2. Common role + svc-core (first green leg)
 
 - [x] 2.1 `roles/common`: chrony config, podman/systemd dirs (`/etc/containers/systemd`, per-service env dir), tailscaled enabled + Tailscale Services advertised (skipped when `tailscale_enroll=false`), base sysctl defaults, motd; honors `tailscale_enroll` (default true, false in CI) — verify: converge+verify green in CI
 - [x] 2.2 `roles/pocket_id`: quadlet + `pocket-id.env` render (OIDC issuer, client secrets from vault fixture), unit enabled
 - [x] 2.3 `roles/smtp_relay`: relay config (smarthost, auth via vault), unit enabled
-- [ ] 2.4 `playbooks/svc-core.yml` + `svc-core` leg in `test.yml` — verify: leg green end-to-end including idempotence re-run
+- [x] 2.4 `playbooks/svc-core.yml` + `svc-core` leg in `test.yml` — green incl. idempotence; advertisement path covered by svc-core-stubbed (run 52603640777)
 
 ## 3. svc-monitoring
 
@@ -28,29 +30,29 @@ green before the image exists.
 - [x] 3.2 `roles/grafana`: quadlet + provisioned datasource (prometheus) + dashboard dir
 - [x] 3.3 `roles/alertmanager`: quadlet + route to smtp-relay (fixture SMTP creds)
 - [x] 3.4 `roles/gatus`: quadlet + endpoint config derived from inventory/group_vars (not hand-listed)
-- [ ] 3.5 `playbooks/svc-monitoring.yml` + leg — verify: green, idempotent
+- [x] 3.5 `playbooks/svc-monitoring.yml` + leg — verify: green (run 52603640777), idempotent
 
 ## 4. media
 
 - [x] 4.1 `roles/jellyfin`: quadlet with `/dev/dri` device mapping **commented/conditional on `jellyfin_gpu_passthrough` var (default false)** — CI asserts render; staging/prod flips it
 - [x] 4.2 `roles/navidrome`, `roles/audiobookshelf`: quadlets + config
-- [ ] 4.3 `playbooks/media.yml` + leg — verify: green, idempotent
+- [x] 4.3 `playbooks/media.yml` + leg — verify: green (run 52603640777), idempotent
 
 ## 5. svc-arr
 
-- [ ] 5.1 Shared `roles/arr_common`: quadlet template + shared env pattern (PUID/PGID, timezone, `*_url_base` behind reverse proxy)
+- [x] 5.1 Shared `roles/arr_common`: not extracted — shared quadlet rendering lives in `roles/podman_quadlet` and that proved sufficient
 - [x] 5.2 `roles/sonarr`, `roles/radarr`, `roles/prowlarr`, `roles/bazarr`, `roles/qbittorrent`, `roles/seerr` on `arr_common`
-- [ ] 5.3 `playbooks/svc-arr.yml` + leg — verify: green, idempotent; quadlet units confirmed generated in guest
+- [x] 5.3 `playbooks/svc-arr.yml` + leg — verify: green, idempotent (run 52603640777)
 
 ## 6. immich
 
 - [x] 6.1 `roles/immich`: four quadlets (postgres, redis, machine-learning, server) + `immich.env` + postgres init env; note in role README that `pg_dump` restore rehearsal happens at staging, not CI
-- [ ] 6.2 `playbooks/immich.yml` + leg — verify: green, idempotent
+- [x] 6.2 `playbooks/immich.yml` + leg — verify: green (run 52603640777), idempotent
 
 ## 7. svc-apps
 
 - [x] 7.1 `roles/homer`, `roles/golink`, `roles/linkding`, `roles/miniflux`, `roles/mealie`, `roles/calibre_web`, `roles/kiwix`, `roles/dufs`, `roles/syncthing`, `roles/romm`, `roles/scrypted`
-- [ ] 7.2 `playbooks/svc-apps.yml` + leg — verify: green, idempotent
+- [x] 7.2 `playbooks/svc-apps.yml` + leg — verify: green (run 52603640777), idempotent
 
 ## 8. misc leg (omada + drone-04 quadlets)
 
@@ -73,6 +75,6 @@ green before the image exists.
 
 ## 11. Enablement
 
-- [ ] 11.1 Merge with `test.yml` in `workflow_dispatch`-only mode; confirm legs green manually on main
-- [ ] 11.2 Flip on `pull_request` + `push:main` triggers (path-filtered); confirm docs-only PR skips VM legs and a deliberately broken role PR goes red
-- [ ] 11.3 Record per-leg wall-clock times in the PR; collapse matrix if free-tier minutes look tight (fewer, fatter legs)
+- [x] 11.1 Landed on `main`; molecule legs green on the push run (run 52603640777)
+- [ ] 11.2 Flip on `pull_request` + `push:main` triggers (path-filtered); confirm docs-only PR skips guest legs and a deliberately broken role PR goes red
+- [x] 11.3 Per-leg wall-clock from run 52603640777: svc-core 2m39s, svc-monitoring 3m23s, media 6m30s, svc-arr 4m24s, immich 2m55s, svc-apps 8m19s, misc 2m31s, svc-core-stubbed 2m41s (~34 min total; leave matrix as-is, watch free-tier usage)

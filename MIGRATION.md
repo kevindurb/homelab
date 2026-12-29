@@ -159,9 +159,10 @@ Everything is applied by GitHub Actions; nothing is edited on the hosts.
   lint.yml     ansible-lint + yamllint + ansible-playbook --syntax-check
   apply.yml    PR: tailscale join → `ansible-playbook --check --diff`
                push to main: tailscale join → full apply (concurrency-limited)
-  test.yml     PR + main + weekly: boot ghcr.io/kevindurb/guest in QEMU,
-               converge playbooks over SSH, assert units render and the
-               second converge is idempotent; node roles are render-checked
+  test.yml     PR + main + weekly: converge playbooks in molecule/podman
+               against ghcr.io/kevindurb/guest (systemd container with the
+               ostree units masked), assert units render and the second
+               converge is idempotent; node roles are render-checked
   drift.yml    weekly `--check --diff`; opens/updates an issue on any drift
 ```
 
