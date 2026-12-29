@@ -67,6 +67,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install ansible-core
+          python -m ansible_core.cli.galaxy collection install ansible.posix
 
       - name: Boot guest
         id: boot
@@ -135,6 +136,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install ansible-core
+          python -m ansible_core.cli.galaxy collection install ansible.posix
 
       - name: Render pve_node role and assert contents
         run: ansible-playbook -i tests/render/inventory.yml tests/render/pve-node.yml

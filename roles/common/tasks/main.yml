@@ -62,7 +62,7 @@
   changed_when: false
 
 - name: Ensure NFS media mount is in fstab
-  ansible.builtin.mount:
+  ansible.posix.mount:
     path: "{{ nfs_media_mount }}"
     src: "{{ nfs_media_server }}:{{ nfs_media_export }}"
     fstype: nfs4
@@ -71,7 +71,7 @@
   when: nfs_media_enabled | bool
 
 - name: Ensure media mount units stay disabled when NFS is disabled
-  ansible.builtin.mount:
+  ansible.posix.mount:
     path: "{{ nfs_media_mount }}"
     state: absent
     opts: "{{ nfs_mount_options }}"
