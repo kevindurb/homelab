@@ -1,20 +1,12 @@
 ---
 # jellyfin — generated; hand-tune below as needed.
-- name: Ensure GPU device groups exist
-  ansible.builtin.group:
-    name: "{{ item }}"
-    state: present
-  loop:
-    - render
-    - video
-
 - name: Add core user to GPU device groups
-  ansible.builtin.user:
-    name: core
-    groups:
+  ansible.builtin.include_role:
+    name: core_groups
+  vars:
+    core_groups:
       - render
       - video
-    append: true
 
 - name: Create data directories
   ansible.builtin.file:

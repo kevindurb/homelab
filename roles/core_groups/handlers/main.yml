@@ -1,0 +1,6 @@
+---
+# New group memberships only reach processes started after the change;
+# core's user manager caches its supplementary groups at session start.
+- name: restart core user manager
+  ansible.builtin.command: systemctl restart user@1000.service
+  changed_when: true

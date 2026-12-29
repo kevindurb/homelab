@@ -12,6 +12,11 @@
   changed_when: false
   failed_when: core_uid.stdout != "1000"
 
+- name: Stat core's linger marker
+  ansible.builtin.stat:
+    path: /var/lib/systemd/linger/core
+  register: core_linger
+
 - name: Ensure core's linger marker exists (start user manager at boot)
   ansible.builtin.file:
     path: /var/lib/systemd/linger/core
@@ -19,7 +24,7 @@
     owner: root
     group: root
     mode: "0644"
-
+  when: not core_linger.stat.exists
 - name: Ensure core's quadlet directories exist
   ansible.builtin.file:
     path: "{{ item }}"

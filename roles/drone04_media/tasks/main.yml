@@ -4,21 +4,13 @@
 # CoreOS), NOT in CI's guest VM — the quadlet *rendering* is exercised in
 # CI by the misc leg; /dev pass-through and the web UI are staging matters.
 #
-- name: Ensure optical/SCSI device groups exist
-  ansible.builtin.group:
-    name: "{{ item }}"
-    state: present
-  loop:
-    - cdrom
-    - disk
-
 - name: Add core user to optical/SCSI device groups
-  ansible.builtin.user:
-    name: core
-    groups:
+  ansible.builtin.include_role:
+    name: core_groups
+  vars:
+    core_groups:
       - cdrom
       - disk
-    append: true
 
 # Path layout: /media is the NFS export root. Rips land under /media/rips.
 - name: Create makemkv directories
@@ -51,6 +43,12 @@
     - disc_rip_terminated.sh
   notify: restart makemkv
 
+- name: Install handbrake-transcode helper
+  ansible.builtin.template:
+    src: handbrake-transcode.sh.j2
+    dest: /srv/makemkv/bin/handbrake-transcode
+    mode: "0755"
+
 - name: Render makemkv quadlet
   ansible.builtin.include_role:
     name: podman_quadlet
@@ -72,8 +70,3 @@
     quadlet_network: host
 
 # /usr is read-only on bootc; the helper ships under /srv/makemkv/bin instead.
-- name: Install handbrake-transcode helper
-  ansible.builtin.template:
-    src: handbrake-transcode.sh.j2
-    dest: /srv/makemkv/bin/handbrake-transcode
-    mode: "0755"

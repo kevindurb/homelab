@@ -1,0 +1,27 @@
+---
+# Fedora image-mode keeps stock system groups in /usr/lib/group (altfiles),
+# where `usermod -aG` silently does nothing. nsswitch merges /etc/group
+# over altfiles (`files [SUCCESS=merge] altfiles`), so an explicit override
+# line in /etc/group carries the merged membership. The image's own
+# groups can't be edited (read-only /usr), so this is the supported path.
+- name: Read effective definitions of the target groups
+  ansible.builtin.command:
+    argv: [getent, group, "{{ item }}"]
+  loop: "{{ core_groups }}"
+  register: core_group_defs
+  changed_when: false
+
+- name: Merge core into the groups via /etc/group override
+  vars:
+    group_fields: "{{ item.stdout.split(':') }}"
+    gid: "{{ group_fields[2] }}"
+    merged_members: >-
+      {{ ((group_fields[3] | default('') | split(',') | reject('equalto', '') | list)
+          + ['core']) | unique | join(',') }}
+  ansible.builtin.lineinfile:
+    path: /etc/group
+    regexp: "^{{ item.item }}:x:{{ gid }}:"
+    line: "{{ item.item }}:x:{{ gid }}:{{ merged_members }}"
+    backup: false
+  loop: "{{ core_group_defs.results }}"
+  notify: restart core user manager
