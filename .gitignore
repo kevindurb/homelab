@@ -14,3 +14,7 @@ collections/
 
 # OpenSpec local state
 .openspec/
+
+# local lab disks
+lab/images/
+lab/generated/

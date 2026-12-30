@@ -1,0 +1,22 @@
+# Per-node overlay on top of ghcr.io/kevindurb/proxmox-ve.
+# Gives each lab node a unique hostname before first boot (PVE derives its
+# cluster identity from the hostname; the base image ships "pve" for all).
+ARG BASE=ghcr.io/kevindurb/proxmox-ve:latest
+FROM ${BASE}
+# Lima's cidata is cloud-init NoCloud; without cloud-init the node can't
+# run lima's boot hook (no lima user, no agent, no "running" signal).
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      cloud-init cloud-guest-utils sudo \
+ && rm -rf /var/lib/apt/lists/*
+
+ARG NODE
+RUN test -n "${NODE}" \
+ && echo "lab-pve-${NODE}" > /etc/hostname \
+ && printf '127.0.0.1\tlocalhost\n::1\tlocalhost ip6-localhost ip6-loopback\n' > /etc/hosts
+
+# Lab routing fix: the stock vmbr0 static config sets a dead default gateway
+# (192.168.100.1, nothing there) which shadows the real eth0 default route.
+RUN sed -i '/gateway 192.168.100.1/d' /etc/network/interfaces \
+ && printf '[Unit]\nDescription=Ensure default route via eth0\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=oneshot\nExecStart=/sbin/ip route replace default via 192.168.104.2 dev eth0 metric 100\nRemainAfterExit=yes\n\n[Install]\nWantedBy=multi-user.target\n' > /etc/systemd/system/lab-default-route.service \
+ && systemctl enable lab-default-route.service
