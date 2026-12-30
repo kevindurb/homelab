@@ -237,9 +237,10 @@ data only**.
 Everything Phases 2–3 will do on the minis is executed here first:
 
 - [ ] Build + publish `ghcr.io/kevindurb/proxmox-ve`; install the three
-      Haswells from a bootc-generic ISO (staging blueprint: root SSH key,
-      no password user); composefs root capped, `local-zfs` on the remainder;
-      ARC cap; KSM off; Secure Boot off
+      Haswells from a bootc-generic ISO (no baked identity; per-node
+      NoCloud seed — hostname, `/etc/hosts` line, root SSH key, static
+      `vmbr0` — attached from first power-on); composefs root capped,
+      `local-zfs` on the remainder; ARC cap; KSM off; Secure Boot off
 - [ ] `pvecm` 3-node quorum; no shared storage, no HA
 - [ ] Repo parameterized: `inventory/staging` + `inventory/production`;
       host identity from inventory/group_vars, never role conditionals
@@ -274,8 +275,9 @@ ran on staging. Expect differences only where hardware differs (GPU, NIC
 enumeration), not in the playbooks.
 
 - [ ] Wipe drone-01/02/03; install from the same `proxmox-ve` bootc image
-      and ISO procedure proven on staging; hostnames `pve-01..03`, IPs
-      192.168.42.21–23 (DHCP reservations); Secure Boot stays off
+      and ISO + seed procedure proven on staging; hostnames `pve-01..03`,
+      static IPs 192.168.42.21–23 (carried by the per-node seeds, no DHCP
+      reservations); Secure Boot stays off
 - [ ] UPS cutover: move the USB from drone-03 to drone-04, switch `nut`
       from `dummy-ups` to the live driver, verify `upsc`, then delete the
       k8s `nut` deployment
@@ -367,8 +369,8 @@ succeeds.
   zvols; no ZFS root. Upgrades are image rebuild → `bootc upgrade`, one
   node at a time, staging first; `bootc rollback` is the hypervisor-only
   escape hatch. Install via bootc-generic ISO (`just build-image` in
-  kevindurb/bootc) with a staging blueprint (root SSH key, no password
-  user — not `config.toml`'s `autumn` account). Accepted risks stay from
+  kevindurb/bootc; no user blueprint — identity comes from per-node
+  NoCloud seeds). Accepted risks stay from
   the image README (unstable base, trixie PVE skew, unsigned kernel,
   rollback scope). Open sub-points: NVMe root size at install time
   (~150 GiB default); whether image rebuilds stay manual or move into

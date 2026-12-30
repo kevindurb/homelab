@@ -15,8 +15,8 @@ Staging hardware (ex-drone-01/02/03, collected 2026-09-25):
 | stage-pve-03 | i5-4590 4C/4T | 16 GiB | 480 GB NVMe + 954 GB SPCC | same split; SPCC unused |
 
 IP plan: stage-pve-01/02/03 → 192.168.42.31/32/33. prod pve-01/02/03 →
-.21/.22/.23 (the old minis). Same `/24`, static via DHCP reservation or
-static config during PVE install.
+.21/.22/.23 (the old minis). Same `/24`; static addresses carried by the
+per-node NoCloud seeds (no DHCP reservations).
 
 ## Goals / Non-Goals
 
@@ -57,7 +57,11 @@ static config during PVE install.
    bootc base, PVE 9 from the `pve-no-subscription` trixie repo, stock
    `proxmox-kernel-*-pve`) is published to `ghcr.io/kevindurb/proxmox-ve` and
    installed from a bootc-generic ISO built by `just build-image` in that
-   repo. Root is composefs on the NVMe, capped (~150 GiB, final call at
+   repo. Per-node identity (hostname, `/etc/hosts` node line, root SSH key,
+   vmbr0 network-config) comes from a per-node NoCloud seed attached at
+   first boot — the image bakes no identity and ships no bridge, so a
+   seedless first boot brings up no networking; the seed must be attached
+   before first power-on. Root is composefs on the NVMe, capped (~150 GiB, final call at
    install time); the remainder of each NVMe becomes the `local-zfs` pool
    for guest zvols. SATA SSDs stay unused. ARC cap and KSM-off carry over
    to that pool. Secure Boot stays off (the PVE kernel is unsigned).
@@ -101,10 +105,12 @@ static config during PVE install.
   deliberate events (verify `apt-cache policy` in build logs, boot-test
   before rolling to staging nodes); the accepted-risk list in the image
   README stays in force until cutover.
-- [Staging ISO baked with the wrong identity] → the bootc repo's
-  `config.toml` injects a personal `autumn` user with a password; the
-  staging ISO uses its own blueprint (root SSH key, no password user),
-  never that file.
+- [Staging nodes baked with the wrong identity] → the image bakes no
+  identity and ships no bridge; each node gets a per-node NoCloud seed
+  (hostname, `/etc/hosts` line, root SSH key, vmbr0 config) made for that
+  node, attached at first boot. The ISO is built without a user blueprint —
+  `just build-image`'s shared `config.toml` (`autumn`) must NOT be used for
+  it — and a seedless first boot brings up no networking.
 - [Tailnet name confusion during cutover] → cutover checklist renames
   nothing; prod guests register the clean names once k8s services are gone.
 - [Stall: staging never declared "done"] → the exit criterion is the Phase 3
@@ -118,12 +124,15 @@ static config during PVE install.
 1. Stage 1 (drone-04) merges, including the NFS export extension to
    192.168.42.31-33.
 2. Publish `ghcr.io/kevindurb/proxmox-ve` (record digest); build the
-   bootc-generic ISO via `just build-image` in `kevindurb/bootc` with a
-   staging blueprint (root SSH key, no password user); boot-test the ISO in
-   QEMU. Wipe and install stage-pve-01/02/03 from USB: Secure Boot off,
-   NVMe root capped (~150 GiB), remainder as `local-zfs` zpool. `pvecm`
-   create/add; one `bootc upgrade` + `bootc rollback` cycle on one node;
-   ARC cap; KSM off; `tailscale up` per node.
+   bootc-generic ISO via `just build-image` in `kevindurb/bootc` from a
+   build that includes the `proxmox-ve-cloud-init` change, with no user
+   blueprint (identity comes from the seeds, not the image). Build one
+   NoCloud seed per node (hostname, `/etc/hosts` line, root SSH key, static
+   vmbr0); boot-test the ISO with a seed in QEMU. Wipe and install
+   stage-pve-01/02/03 from USB with the seed attached from first power-on:
+   Secure Boot off, NVMe root capped (~150 GiB), remainder as `local-zfs`
+   zpool. `pvecm` create/add; one `bootc upgrade` + `bootc rollback` cycle
+   on one node; ARC cap; KSM off; `tailscale up` per node.
 3. Parameterize repo for two environments; lint + `--check` against staging
    inventory.
 4. Build guests in Phase 3 order with the prod playbooks; validate each
@@ -139,10 +148,9 @@ production identity.
 
 ## Open Questions
 
-- DHCP reservations vs. static config for .31-33 on the LAN — resolve at
-  install time (either is fine; document choice in inventory). Note the
-  image ships a placeholder `vmbr0` (192.168.100.2/24, no ports) and
-  hostname `pve`; both are set per node at install/first boot.
+- Static config for .31-33 on the LAN — resolved: the per-node seeds carry
+  it (vmbr0 static address + `/etc/hosts` line); no DHCP reservations
+  needed. The image ships no `vmbr0` and hostname `pve`; the seed sets both.
 - NVMe root size at install time (default ~150 GiB) — confirm it leaves the
   intended `local-zfs` remainder; adjust freely, the pool is created after.
 - Where image builds live: manual `just build-image` + push vs. CI in
