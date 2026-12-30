@@ -28,6 +28,15 @@ for n in $NODES; do
   "
 done
 
+echo "=== seed root ssh keys (joining nodes must be authorized on node 1 for pvecm --use_ssh)"
+for n in $NODES; do
+  limactl shell "$n" -- sudo sh -c 'test -f /root/.ssh/id_rsa || ssh-keygen -q -t rsa -N "" -f /root/.ssh/id_rsa'
+done
+for n in lab-pve-2 lab-pve-3; do
+  key=$(limactl shell "$n" -- sudo cat /root/.ssh/id_rsa.pub)
+  limactl shell lab-pve-1 -- sudo sh -c "grep -qF '$key' /etc/pve/priv/authorized_keys || echo '$key' >> /etc/pve/priv/authorized_keys"
+done
+
 echo "=== seed ssh known_hosts (root, on each node)"
 for n in $NODES; do
   for m in "$IP1" "$IP2" "$IP3"; do

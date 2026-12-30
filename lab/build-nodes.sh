@@ -1,21 +1,32 @@
 #!/bin/bash
-# Build the three lab node disks (arm64, bootc install to-disk).
+# Build the three lab node disks (arm64, bootc install to-disk from the
+# published proxmox-ve image).
 # Requires: podman machine running (arm64), ~/.ssh/id_ed25519.pub, ~15 GB free disk.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 IMG="${IMG:-ghcr.io/kevindurb/proxmox-ve:latest}"
+# Podman's store can end up missing a referenced blob (see README); when
+# that happens, `skopeo copy docker://$IMG oci:images/proxmox-ve.oci:arm64`
+# and set OCI_DIR=images/proxmox-ve.oci to install from the OCI layout.
+OCI_DIR="${OCI_DIR:-}"
 DISK_GB="${DISK_GB:-12}"
+if [ -n "$OCI_DIR" ]; then
+  SRC_REF="oci:/data/$(basename "$OCI_DIR"):arm64"
+else
+  SRC_REF="containers-storage:${IMG}"
+fi
 
 free_gb=$(df -g / | awk 'NR==2 {print $4}')
 echo "free disk: ${free_gb} GiB"
 
 mkdir -p images generated
 
+echo "=== pulling $IMG (arm64) ==="
+podman pull --platform linux/arm64 "$IMG"
+
 for n in 1 2 3; do
-  echo "=== lab-pve-$n: overlay image ==="
-  podman build --platform linux/arm64 --build-arg NODE=$n --build-arg BASE="$IMG" \
-    -t "localhost/lab-pve:node$n" -f nodes/Containerfile .
+  echo "=== lab-pve-$n ==="
 
   if [ -f "images/lab-pve-$n.raw.installed" ]; then
     echo "=== lab-pve-$n: already installed, skipping"
@@ -29,12 +40,12 @@ for n in 1 2 3; do
     podman run --rm --privileged --pid=host --net=host \
       -v /dev:/dev -v /var/lib/containers:/var/lib/containers \
       -v "$PWD/images:/data" -v "$HOME/.ssh:/keys:ro" \
-      "localhost/lab-pve:node$n" \
+      "$IMG" \
       bootc install to-disk --composefs-backend --via-loopback "/data/lab-pve-$n.raw" \
         --filesystem ext4 --wipe --bootloader systemd \
         --karg console=tty0 --karg console=ttyS0,115200n8 \
         --root-ssh-authorized-keys /keys/id_ed25519.pub \
-        --source-imgref "containers-storage:localhost/lab-pve:node$n"
+        --source-imgref "$SRC_REF"
     touch "images/lab-pve-$n.raw.installed"
   fi
 done
